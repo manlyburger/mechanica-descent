@@ -63,6 +63,7 @@ import { magazine, makeGear, prepEnemies, prepEnemy, rescan } from "./gear";
 import { buddyRoomStart, collectPods, openRecoveryScreen, recoveryAvailable, resolveCapsule, settleBuddy } from "./recovery";
 import { onPickPath, resolveStalkers, spawnStalker, stalker, stalkersRoomStart, createStalker } from "./stalkers";
 import { migrateObservation } from "./pilots";
+import { isGuardianRoom, levelFightStart, levelFor, levelRoomStart, levelTurnEnd, levelWeight, newLevelState, settleGuardian, spawnGuardian } from "./levels";
 import { newNm, nmFightStart, nmNavigationToll, nmOp, nmOpBlock, nmPackTweaks, nmRoomStart, nmTryOpen, schedule as nmSchedule, type NmOp, type NmRoomId } from "./nightmare";
 
 export { SAVE_VERSION, createGame } from "./state";
@@ -105,9 +106,11 @@ export function basicOutlook(room: number): { variant: number; extras: number; k
 function pickBasic(state: GameState, room: number, noLight = false): UnitKind {
   const pool = basicOutlook(room).kinds.filter((k) => !(noLight && k === "light"));
   if (!pool.length) return "light";
-  const total = pool.reduce((n, k) => n + RULES.basicPool[k][1], 0);
+  // v1.0: each level leans toward its own kinds.
+  const w = (k: UnitKind) => RULES.basicPool[k][1] * levelWeight(room, k);
+  const total = pool.reduce((n, k) => n + w(k), 0);
   let r = roll(state) * total;
-  for (const k of pool) if ((r -= RULES.basicPool[k][1]) < 0) return k;
+  for (const k of pool) if ((r -= w(k)) < 0) return k;
   return pool[pool.length - 1];
 }
 
@@ -117,13 +120,14 @@ function rollPack(state: GameState): UnitKind[] {
   const lights = d.alwaysLight + leg(state.room) * RULES.legExtraLight;
   for (let i = 0; i < lights; i++) kinds.push("light");
   if (chance(state, d.extraLight)) kinds.push("light");
-  if (chance(state, d.infested)) kinds.push("infested");
+  const lv = levelFor(state.room);
+  if (chance(state, Math.min(0.95, d.infested + lv.infestedAdd))) kinds.push("infested");
   if (state.room >= 3 && chance(state, d.lvl2)) {
     const idx = kinds.indexOf("light");
     if (idx >= 0) kinds[idx] = "lvl2";
     else kinds.push("lvl2");
   }
-  if (state.room >= RULES.zombieFromRoom && chance(state, RULES.zombieChance)) kinds.push("zombie");
+  if (state.room >= RULES.zombieFromRoom && chance(state, Math.min(0.95, RULES.zombieChance * lv.zombieMult))) kinds.push("zombie");
   if (state.room >= RULES.poweredFromRoom && chance(state, RULES.poweredChance)) kinds.push("powered");
   // v0.9: Lights have cousins, and deeper packs grow.
   const o = basicOutlook(state.room);
@@ -156,6 +160,7 @@ function startRoom(state: GameState) {
   state.hallwayDone = false;
   state.extension = false;
   state.energy = state.energyCap;
+  levelRoomStart(state);
   state.nextPack = rollPack(state);
   state.teamEpisode = enterRoom(state);
   pilotsRoomStart(state);
@@ -286,7 +291,11 @@ function spawnPack(state: GameState) {
   // Things that followed you out of a Nightmare Room take their places before the pack does.
   nmFightStart(state);
 
-  if (chance(state, nightP)) {
+  if (isGuardianRoom(state.room)) {
+    // v1.0: the level's guardian and its escort hold this room instead of the pack.
+    spawnGuardian(state);
+    for (let i = 0; i < state.pendingInfested; i++) state.queue.push("infested");
+  } else if (chance(state, nightP)) {
     log(state, "Nightmare card: THE RIFLEMEN FILE IN.");
     for (let i = 0; i < RULES.riflemen; i++) state.queue.push("rifleman");
     arrive(state);
@@ -427,6 +436,7 @@ function beginFight(state: GameState) {
   state.extension = false;
   spawnPack(state);
   resetFightState(state);
+  levelFightStart(state);
   openTurnOne(state);
 }
 
@@ -643,6 +653,7 @@ function afterRecovery(state: GameState) {
 function afterFight(state: GameState, wasExtension: boolean) {
   resolveStalkers(state);
   if (!wasExtension) {
+    settleGuardian(state);
     state.bonusEnergy = 0;
     state.extraCrazy = 0;
     state.extraNightmare = 0;
@@ -681,6 +692,12 @@ function toReward(state: GameState) {
     shown.push(pool.splice(Math.max(0, i), 1)[0]);
   }
   if (state.loadoutAd.length < RULES.adSlots && chance(state, 0.15)) shown[2] = "MINE";
+  // v1.0: a beaten guardian's locker always holds one rare card.
+  if (state.lvl.rareNext) {
+    state.lvl.rareNext = false;
+    const rares = REWARD_POOL.filter((id) => CARDS[id].rarity === "rare" && !shown.includes(id));
+    if (rares.length) shown[0] = pick(state, rares);
+  }
   state.rewardShown = shown;
   state.phase = "reward";
 }
@@ -737,6 +754,8 @@ function endTurn(state: GameState) {
   }
   if (isOver(state)) return;
   arrive(state);
+  levelTurnEnd(state);
+  if (isOver(state)) return;
   if (state.badge.turns > 0) {
     state.badge.turns -= 1;
     for (const d of living(state, "enemy")) if ((d.pacified ?? 0) > 0) d.pacified! -= 1;
@@ -987,7 +1006,7 @@ export function migrate(raw: unknown): GameState | null {
   const s = raw as GameState & { v: number };
   if (!s || typeof s !== "object" || !Array.isArray(s.roster)) return null;
   if (s.v === SAVE_VERSION_) return s;
-  if (s.v !== 6 && s.v !== 7 && s.v !== 8) return null;
+  if (s.v !== 6 && s.v !== 7 && s.v !== 8 && s.v !== 9) return null;
   const st = structuredClone(s) as GameState;
   for (const r of st.roster) migrateObservation(st.seed, r);
   st.pods = st.pods ?? [];
@@ -1000,6 +1019,7 @@ export function migrate(raw: unknown): GameState | null {
   st.scanned = st.scanned ?? false;
   st.salvagedThisRoom = st.salvagedThisRoom ?? false; // v8
   st.nm = st.nm ?? newNm(); // v9
+  st.lvl = st.lvl ?? newLevelState(); // v10
   st.v = SAVE_VERSION_;
   return st;
 }

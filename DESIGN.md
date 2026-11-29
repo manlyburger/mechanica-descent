@@ -1,4 +1,4 @@
-# Mechanica Descent — build notes (v0.9)
+# Mechanica Descent — build notes (v1.0)
 
 Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs mark TUNE LATER is a field in `RULES`.
 
@@ -28,7 +28,74 @@ Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs 
 | `src/App.tsx` | App shell: save/load, header, which screen is showing |
 | `src/ui/` | One file per screen: `Battle`, `Token` (unit tiles and status), `Route`, `EventPanel`, `Between` (salvage, reward, Decon, Tech Stop, end), `Start`, `Help`, `Crew`, and `shared` (cards, chips, the log) |
 | `src/game/stalkers.ts` | Threat stalkers: creation, level, movement, interception, elimination, orange route snippets |
-| `src/game/tests/` | 405 tests: the briefs' scenarios, invariants under random play, save/reload |
+| `src/game/levels.ts` | v1.0 dungeon levels: the four levels, their hazards, guardians and the route strip |
+| `src/game/movement.ts` | v1.0 enemies that walk: Scout flanks, Shield Mech cover, melee chases |
+| `src/ui/art.tsx`, `src/art/` | v1.0 card art: placeholders, and drop-in pictures from `src/art/cards` and `src/art/units` |
+| `src/game/tests/` | 423 tests: the briefs' scenarios, invariants under random play, save/reload |
+
+## What v1.0 adds
+
+Prompts 13 and 14: three of the "bigger update" options. Dungeon levels, placeholder card art, and enemies that move. Every pick marked TENTATIVE below was made without a brief and is meant to be changed.
+
+### Dungeon levels
+
+Each leg of four rooms (the stretch between Decon Bays) is now one named level. Room 4, 8, 12 and so on, the last room before each Decon Bay, is that level's guardian room: a titled elite and its escort take the place of the usual pack. After the fourth level the list repeats as "Lower …", and each guardian gains 3 HP per repeat (`guardianHpPerCycle`).
+
+| Level | Rooms | What changes | Guardian (room 4 of the leg) |
+| --- | --- | --- | --- |
+| 1. Upper Service Decks | 1–4 | Nothing. The first leg plays as v0.9 did. | FOREMAN: Level 2 Mech, 9 HP, 2 damage, with a Drone |
+| 2. Fabrication Floor | 5–8 | Gunners and Shield Mechs twice as likely. Live press. | LINE BOSS: Gunner Mech, 10 HP, armor 1, with a Shield Mech |
+| 3. Coolant Galleries | 9–12 | Scouts and Mortars twice as likely. Coolant fog. | SURVEYOR: Mortar Mech, 9 HP, 2 damage, with two Scouts |
+| 4. Deep Containment | 13–16 | Infested +15%, Zombie Mechs twice as likely. Seepage. | WARDEN: Zombie Mech, 14 HP, armor 1, 2 damage, with an Infested |
+
+- **Live press:** an assembly press hangs over one column. Every 3rd turn it slams for 2 on everything in that column, both sides, ignoring cover (elevated units are spared), then moves to another column. The enemy lane label and the tiles under it warn first; enemies that walk avoid the press column on the turn it is due.
+- **Coolant fog:** enemy direct fire loses its step of aim from 3 columns across instead of 4 (`fogRange`).
+- **Seepage:** each fight on the level adds 1 Contamination (`seepContam`).
+- **Beating a guardian** (destroyed, captured or ejected, so long as no titled enemy is left) pays 2 Scrap (`guardianScrap`) and puts one rare card in the next reward.
+- **Route screen:** a level strip shows the level's name, its hazard, a pip for each room with the guardian's room marked ◆, and how far it is to the guardian. The Decon Bay's "Go deeper" button names the level below and its guardian.
+- `guardians: false` in `RULES` turns guardian rooms back into ordinary rooms. Saves move to version 10; a v0.9 save loads with fresh level state.
+
+TENTATIVE: the level names, their order, the themes and hazards, the guardians and their numbers, and that a guardian replaces the room's pack rather than joining it.
+
+### Placeholder card art
+
+- Every card now has an art band above its cost and name. Until a picture exists, it shows a generated placeholder: the colour of the card's first category, a category glyph, the card's initials, and a hatch pattern seeded from the card's id so no two look alike. Nightmare cards get a red edge.
+- **To use a drawing:** save it as `src/art/cards/<CARD ID>.png` (for example `GUN.png` for Machine Gun) and rebuild. jpg, webp and svg work too. The band is 5:3; other shapes are cropped to fill it. No code change is needed. `src/art/cards/README.md` says the same.
+- Unit tiles can take a picture the same way, from `src/art/units/<unit kind>.png`, shown as a thin portrait strip. Tiles with no picture stay as they are.
+- Cards are taller to fit the band: 128 px in the hand, larger in the reward row.
+
+TENTATIVE: the art sits as a band at the top of the card rather than filling it; units get no placeholder, only a picture if one is dropped in; the colours and glyphs per category.
+
+### Enemies that move
+
+Until now an enemy kept the column it arrived in. Now some walk along their own line, and every walk is telegraphed in the plan before you act ("→ col 4, then shot 1 → Jubey").
+
+- **Scout Mech:** if its target is 2 or more columns away, it walks up to 2 columns toward it before it shoots ("flanking to column N").
+- **Shield Mech:** walks up to 2 columns to stand beside the most hurt packmate that has no cover, then fires as usual ("moving to cover the Light Mech").
+- **Melee mechs** (Infested, Zombie Mech, Hunter, Nightmare, Dead Frame): an engaged melee mech now reaches only 1 column either side (`meleeReach`). If its target is out of reach it switches to someone in reach; if nobody is in reach it spends the turn chasing ("CHASING Jubey → col 3"), up to 2 columns, and does not strike. If you shift out of reach after it has planned a strike, it lurches after you instead of hitting. Friendly tiles say "melee incoming: shift 2+ columns away and it chases instead". While still closing in, melee mechs drift a column toward their target.
+- R-8's Brawler and Breaker keep their scripted orders and do not chase.
+- `enemyMoves: false` turns all of it off.
+
+TENTATIVE: which enemies move, how far (`scoutSteps`, `shieldSteps`, `chaseSteps`), and the 1-column melee reach. Five older tests placed a melee foe several columns from its target and expected a hit; they now place it in the target's column.
+
+### Balance
+
+`npm run sim` (the default run count), same bot as v0.9:
+
+| Bot | First Decon, v1.0 | v0.9 |
+| --- | --- | --- |
+| Careful, Lootbox / Mine / Robobuddy | 62% / 67% / 68% | 67% / 71% / 71% |
+| Passive | 44% | 51% |
+| Greedy | 65% | 68% |
+| Careful, goes deeper once: clean after 2 legs | 39% | 33% |
+| Greedy, goes deeper twice: clean after 3 legs | 22% | 16% |
+
+- The guardian room makes reaching the first Decon about 4 points harder. With FOREMAN at 11 HP it was about 7 points, so it was cut to 9.
+- Deeper runs got a little easier: a guardian and escort is a smaller fight than a room-8 or room-12 pack with its extras, and the rare card helps. If deeper legs should stay as hard as v0.9, raise the later guardians' HP or let the guardian join the pack instead of replacing it.
+
+### Not checked
+
+- Not played in a browser. The build and all tests pass, and the screens type-check, but nobody has looked at the art band, the level strip or the press warnings on a phone.
 
 ## What v0.9 adds
 
@@ -673,3 +740,15 @@ Read as: build the attached brief as v0.8, on top of v0.7.
 > Add more basic enemies like light mech to scale up combats better
 
 Read as: open both rooms from tier II; add basic piloted enemies in the Light Mech's weight class, and make packs grow with depth.
+
+**Prompt 13 (2026-11-28)**
+
+> Bigger descent update options, like simple card art as placeholder and expanding the dungeon level system
+
+Answered in the conversation with a ranked list of options, not stored here.
+
+**Prompt 14 (2026-11-28)**, answering that list
+
+> Do 1, 2, 4 for descent
+
+The numbers refer to that list: 1 dungeon levels, 2 placeholder card art, 4 enemies that move. Read as: build all three as v1.0 on a new branch, choosing the open details and marking them tentative.

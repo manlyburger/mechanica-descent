@@ -1,8 +1,9 @@
 import { newNm, type NmState } from "./nightmare";
+import { newLevelState, type LevelState } from "./levels";
 import type { CustodyItem } from "./capture";
 import { RULES, type CardId, type ChoiceId, type Phase, type Side, type UnitKind } from "./data";
 
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 export interface Leech {
   cardUid?: string; // absent for temporary leeches
@@ -17,7 +18,7 @@ export interface Leech {
 export interface Plan {
   type:
     | "attack" | "missile" | "purge" | "tear" | "removeLeech" | "scavenge" | "jam" | "shake" | "break" | "hold" | "disabled"
-    | "approach" | "rush" | "eject" | "recover" | "command" | "mark" | "struggle" | "flee" | "detonate" | "reload" | "reassemble" | "shell";
+    | "approach" | "rush" | "eject" | "recover" | "command" | "mark" | "struggle" | "flee" | "detonate" | "reload" | "reassemble" | "shell" | "chase";
   targetUid?: string;
   dmg?: number;
   note?: string;
@@ -25,6 +26,8 @@ export interface Plan {
   laser?: boolean;
   /** Mortar: the column the shell will land in. */
   col?: number;
+  /** v1.0: the column it walks to before it acts. */
+  move?: number;
 }
 
 export interface Unit {
@@ -132,6 +135,7 @@ export interface Unit {
   strikes?: number; // CASKET-13: blows landed, for its every-third splash
   rampage?: boolean; // CASKET-13: lashes out once at the next fight start
   ambushed?: boolean;
+  elite?: string; // v1.0: a level guardian's title
   spotted?: number; // v0.9: a Scout Mech has spotted this unit until the end of this turn's enemy phase
   // enemy equipment and magazine
   gear?: EnemyGear[];
@@ -417,6 +421,8 @@ export interface GameState {
   scanned: boolean;
   /** Brief 7: Nightmare Rooms and what they leave behind. */
   nm: NmState;
+  /** v1.0: dungeon levels: guardian, hazard and rewards. */
+  lvl: LevelState;
   /** Pilots alive inside wedged wrecks, waiting for someone to cut them out. */
   pinned: { pilot: string; role: UnitKind }[];
   /** Restrained enemies to deal with now that the fight is over. */
@@ -591,6 +597,7 @@ export function createGame(seed = 1): GameState {
     notices: [],
     scanned: false,
     nm: newNm(),
+    lvl: newLevelState(),
     pinned: [],
     custody: [],
     tap: null,

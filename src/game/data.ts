@@ -381,6 +381,22 @@ export const RULES = {
   partHitChance: 0.2,
   coverSoak: 1,
   longRange: 4, // columns across before enemy fire loses a step of aim
+
+  // ---- v1.0: dungeon levels (TENTATIVE numbers) ----
+  guardians: true, // the last room of each level holds its guardian in place of the pack
+  guardianHpPerCycle: 3, // levels 5+ repeat the list; each repeat adds this to the guardian's HP
+  guardianScrap: 2, // paid when the guardian goes down; the next reward also shows one rare card
+  pressEvery: 3, // Fabrication Floor: the press slams on turns 3, 6, 9 ...
+  pressDamage: 2,
+  fogRange: 3, // Coolant Galleries: long range starts here instead of at longRange
+  seepContam: 1, // Deep Containment: Contamination added at every fight start
+
+  // ---- v1.0: enemies that move (TENTATIVE numbers) ----
+  enemyMoves: true,
+  scoutSteps: 2, // a Scout walks up to this many columns toward what it is shooting
+  shieldSteps: 2, // a Shield Mech walks up to this many columns to cover a hurt packmate
+  meleeReach: 1, // an engaged melee mech can strike this many columns either side
+  chaseSteps: 2, // a melee mech whose target slipped out of reach follows this far, and does not strike
   jubeyMoveEnergy: 1,
 
   // ---- Enemy counterplay ----

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { nextLevel } from "../game/levels";
 import { CARDS, ENERGY_UP, HP_UP, RULES, VARIANTS, depthFor, label } from "../game/data";
 import { jubey, living, ITEMS, type GameState } from "../game/engine";
 import { newSeed, pct, SHORT, CardView, type Dispatch } from "./shared";
@@ -47,6 +48,7 @@ export function Reward({ state, dispatch }: { state: GameState; dispatch: Dispat
 
 export function Decon({ state, dispatch }: { state: GameState; dispatch: Dispatch }) {
   const d = depthFor(state.room + 1);
+  const nx = nextLevel(state);
   return (
     <section className="panel hero">
       <h1>Decon Bay</h1>
@@ -60,7 +62,7 @@ export function Decon({ state, dispatch }: { state: GameState; dispatch: Dispatc
           Go deeper
           <small>
             Contamination {state.contamination} → 0, heal {RULES.deconHeal}. Next leg: +1 Light every room, Level 2 {pct(d.lvl2)}, and the
-            halls stain you as you go. Die down there and none of this counts.
+            halls stain you as you go. Below: Level {nx.number}, {nx.title}. {nx.hazardName}. {nx.guardian.title} waits at the bottom. Die down there and none of this counts.
           </small>
         </button>
       </div>

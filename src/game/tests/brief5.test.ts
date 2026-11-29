@@ -212,7 +212,7 @@ describe("stats and levels", () => {
       const u = s.units.find((x) => x.kind === "pilot")!;
       u.hp = u.maxHp = 30;
       const z = foe(s, "zombie");
-      Object.assign(z, { stunned: 0, prox: 2, plan: { type: "attack", targetUid: u.uid, dmg: 2 } });
+      Object.assign(z, { stunned: 0, prox: 2, slot: u.slot, plan: { type: "attack", targetUid: u.uid, dmg: 2 } });
       s.accModEnemy = 9;
       for (const e of s.units.filter((x) => x.kind === "rifleman")) e.stunned = 99;
       s = withRules({ partHitChance: 0 }, () => end(s)); // a knocked-out weapon would change the hit itself
@@ -232,7 +232,7 @@ describe("stats and levels", () => {
         t = qa(t, "fight", 0, "zombie");
         const u = t.units.find((x) => x.kind === "pilot")!;
         u.hp = 1;
-        Object.assign(foe(t), { stunned: 0, prox: 2, plan: { type: "attack", targetUid: u.uid, dmg: 2 } });
+        Object.assign(foe(t), { stunned: 0, prox: 2, slot: u.slot, plan: { type: "attack", targetUid: u.uid, dmg: 2 } });
         t.accModEnemy = 9;
         return end(t);
       },
@@ -491,7 +491,7 @@ describe("assignments in a fight", () => {
       s = qa(s, "fight", 0, "zombie");
       const f = s.units.find((u) => u.kind === "frame")!;
       f.hp = 1;
-      Object.assign(foe(s), { stunned: 0, prox: 2, plan: { type: "attack", targetUid: f.uid, dmg: 2 } });
+      Object.assign(foe(s), { stunned: 0, prox: 2, slot: f.slot, plan: { type: "attack", targetUid: f.uid, dmg: 2 } });
       s.accModEnemy = 9;
       s = findSeed((seed) => { const t = structuredClone(s); t.rng = seed; return end(t); }, (t) => !t.units.some((u) => u.kind === "frame") && !said(t, "Endurance takes the edge off"));
       expect(hp - P(s, r.id).hp).toBe(faults.length ? 3 : 1);
@@ -505,7 +505,7 @@ describe("assignments in a fight", () => {
     const u = s.units.find((x) => x.kind === "pilot")!;
     u.hp = 1;
     P(s, r.id).base.endurance = 1;
-    Object.assign(foe(s), { stunned: 0, prox: 2, plan: { type: "attack", targetUid: u.uid, dmg: 3 } });
+    Object.assign(foe(s), { stunned: 0, prox: 2, slot: u.slot, plan: { type: "attack", targetUid: u.uid, dmg: 3 } });
     s.accModEnemy = 9;
     s = findSeed((seed) => { const t = structuredClone(s); t.rng = seed; return end(t); }, (t) => P(t, r.id).custody === "dead");
     expect(s.units.some((x) => x.pilot === r.id)).toBe(false);

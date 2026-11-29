@@ -1,25 +1,35 @@
 import { RULES } from "../game/data";
 import { PROX_NAMES, captiveOf, integrityBand, whyNotRestrainable, P, PT, gearLine, type GameState, type Unit } from "../game/engine";
 import { SHORT } from "./shared";
+import { UnitArt } from "./art";
+import * as MV from "../game/movement";
+
+/** v1.0: a telegraphed walk, shown ahead of what it does after. */
+function walkTo(u: Unit): string {
+  const m = u.plan?.move;
+  return m === undefined || m === u.slot ? "" : `→ col ${m + 1}, then `;
+}
 
 export function planText(state: GameState, u: Unit): string {
   const p = u.plan;
   if (!p) return "";
   const t = state.units.find((x) => x.uid === p.targetUid);
   const at = t ? SHORT[t.kind] : "—";
-  if (p.type === "attack") return `${p.note ? p.note + ": " : ""}shot ${p.dmg} → ${at}`;
+  if (p.type === "attack") return `${walkTo(u)}${p.note && p.move === undefined ? p.note + ": " : ""}shot ${p.dmg} → ${at}`;
   if (p.type === "missile") return `MISSILE ${p.dmg} → ${at}`;
   if (p.type === "disabled") return u.foam ? "foamed" : (u.sealed ?? 0) > 0 ? `sealed ${u.sealed}` : "stunned";
   if (p.type === "eject") return p.note ?? "PREPARING TO EJECT";
   if (p.type === "detonate") return "REACTOR FAILURE THIS TURN";
   if (p.type === "reload") return p.note ?? "RELOADING";
-  if (p.type === "shell") return `SHELLING column ${(p.col ?? 0) + 1}`;
+  if (p.type === "shell") return `${walkTo(u)}SHELLING column ${(p.col ?? 0) + 1}`;
+  if (p.type === "chase") return `CHASING ${at} → col ${(p.move ?? u.slot) + 1}`;
   return p.note ?? p.type;
 }
 
 export function statusLines(state: GameState, u: Unit): string[] {
   const s: string[] = [];
   if (u.side === "enemy") {
+    if (u.elite) s.push(`GUARDIAN ${u.elite}`);
     if (u.cap) s.push(`${u.cap.state === "secured" ? "SECURED" : "BEING SECURED"} · restraint ${integrityBand(u.cap.integrity)}${u.cap.bands ? ` · ${u.cap.bands} band${u.cap.bands > 1 ? "s" : ""}` : ""}`);
     s.push(planText(state, u));
     if (u.prox !== undefined) s.push(PROX_NAMES[u.prox]);
@@ -47,6 +57,9 @@ export function statusLines(state: GameState, u: Unit): string[] {
   if (u.armor > 0) s.push(`armor ${u.armor}: −${u.armor} per hit`);
   if (u.side === "friendly" && state.units.some((e) => e.side === "enemy" && e.hp > 0 && e.plan?.type === "shell" && e.plan.col === u.slot)) s.push(`SHELL INCOMING: ${RULES.mortarDamage} dmg, ignores cover. Shift out!`);
   if (u.side === "friendly" && u.spotted === state.turn) s.push("SPOTTED: enemies aim better at it");
+  const press = state.lvl.press;
+  if (press && press.col === u.slot && !u.elevated) s.push(press.at === state.turn ? `PRESS COMES DOWN this turn: ${RULES.pressDamage} dmg. Shift out!` : `under the press: it slams on turn ${press.at}`);
+  if (u.side === "friendly" && state.units.some((e) => e.side === "enemy" && e.hp > 0 && e.plan?.type === "attack" && e.plan.targetUid === u.uid && MV.isChaser(e) && (e.prox ?? 0) >= RULES.proxEngaged)) s.push(`melee incoming: shift ${RULES.meleeReach + 1}+ columns away and it chases instead`);
   const cover = PT.coverFrom(state, u);
   if (cover) s.push(`in cover (${SHORT[cover.kind]}): −1 per shot`);
   if (u.weak) s.push("exposed: takes +1");
@@ -93,11 +106,12 @@ export function Token({ unit, state, target, open, onClick }: { unit: Unit; stat
   const self = unit.side === "friendly";
   const lines = statusLines(state, unit);
   const alert = unit.plan?.type === "missile" || unit.plan?.type === "eject" || unit.plan?.type === "detonate" || !!unit.malf || (unit.heat ?? 0) >= 2;
-  const cls = ["token", unit.kind, self ? "self" : "", unit.crazy ? "crazy" : "", target ? "target" : "", open ? "open" : "", alert ? "missile" : "", unit.foam || (unit.sealed ?? 0) > 0 ? "muted-unit" : "", unit.elevated ? "elevated" : "", unit.prox ? `prox-${unit.prox}` : "", unit.cap ? "restrained" : "", unit.flying ? "flying" : ""].join(" ");
+  const cls = ["token", unit.kind, unit.elite ? "elite" : "", state.lvl.press?.col === unit.slot ? (state.lvl.press.at === state.turn ? "press due" : "press") : "", self ? "self" : "", unit.crazy ? "crazy" : "", target ? "target" : "", open ? "open" : "", alert ? "missile" : "", unit.foam || (unit.sealed ?? 0) > 0 ? "muted-unit" : "", unit.elevated ? "elevated" : "", unit.prox ? `prox-${unit.prox}` : "", unit.cap ? "restrained" : "", unit.flying ? "flying" : ""].join(" ");
   return (
     <button className={cls} onClick={onClick}>
+      <UnitArt kind={unit.kind} />
       <div className="tn">
-        {(unit.kind === "frame" || unit.kind === "pilot" || (unit.kind === "capsule" && unit.role === "runner")) && unit.pilot ? P.rec(state, unit.pilot)?.name ?? SHORT[unit.kind] : SHORT[unit.kind]}
+        {unit.elite ? unit.elite : ((unit.kind === "frame" || unit.kind === "pilot" || (unit.kind === "capsule" && unit.role === "runner")) && unit.pilot ? P.rec(state, unit.pilot)?.name ?? SHORT[unit.kind] : SHORT[unit.kind])}
         {unit.crazy ? " ✱" : ""}
         {unit.leech ? " ⛭" : ""}
         {unit.pilot && unit.side === "enemy" ? " ●" : ""}

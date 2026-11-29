@@ -239,6 +239,7 @@ describe("Mobile Containment Pod", () => {
     Object.assign(pod, { hp: 1, ward: 0 });
     foe(s, "zombie").stunned = 0;
     foe(s, "zombie").prox = 2;
+    foe(s, "zombie").slot = pod.slot; // v1.0: melee reach
     s = findSeed((seed) => { const t = structuredClone(s); t.rng = seed; foe(t, "zombie").plan = { type: "attack", targetUid: pod.uid, dmg: 2 }; return end(t); }, (t) => !t.units.some((u) => u.kind === "pod"));
     expect(s.captives.length).toBe(0);
     expect(s.units.find((u) => u.kind === "drone")!.cap!.bands).toBe(1);

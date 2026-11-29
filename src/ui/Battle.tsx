@@ -107,6 +107,7 @@ export function Battle({ state, dispatch }: { state: GameState; dispatch: Dispat
         ENEMY LANE · aim {pct(enemyHitChance(state))}
         {state.queue.length ? ` · ${state.queue.length} inbound` : ""}
         {state.extension ? " · WRONG HALLWAY" : ""}
+        {state.lvl.press ? ` · PRESS over column ${state.lvl.press.col + 1}${state.lvl.press.at === state.turn ? ": SLAMS THIS TURN" : `, turn ${state.lvl.press.at}`}` : ""}
       </div>
       {lane(enemies, true)}
       <div className="lane-label">FRIENDLY LANE</div>

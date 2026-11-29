@@ -78,6 +78,7 @@ describe("Panic Jack", () => {
     foe(s).maxHp = 50;
     foe(s).hp = 50;
     foe(s).prox = 2;
+    foe(s).slot = j(s).slot; // v1.0: melee reach
     s = findSeed(
       (seed) => { const t = structuredClone(s); t.rng = seed; foe(t).plan = { type: "attack", targetUid: j(t).uid, dmg: 2 }; return end(t); },
       (t) => t.log.some((l) => l.includes("throws itself")),
@@ -370,6 +371,7 @@ describe("loadout and descent", () => {
     expect(s.deck.some((c) => c.id === "ROT")).toBe(false);
     j(s).hp = j(s).maxHp = 40;
     foe(s).prox = 2;
+    foe(s).slot = j(s).slot; // v1.0: melee reach
     foe(s).plan = { type: "attack", targetUid: j(s).uid, dmg: 2 };
     s = findSeed((seed) => { const t = structuredClone(s); t.rng = seed; return end(t); }, (t) => j(t).hp < 40);
     expect(s.contamination).toBe(7);

@@ -25,6 +25,7 @@ import { has as hasGear, laserBonus, missilePod, reload, salvageGear, spendRound
 import { anonEject, buddyDown } from "./recovery";
 import { onStalkerKilled } from "./stalkers";
 import { afterCover, partDown, partHit, rangeSteps } from "./parts";
+import { moveBeforeAct, planMoves } from "./movement";
 import { casketAct, nmOnKilled, nmPlan } from "./nightmare";
 
 /** Scrap a wreck of this kind holds. */
@@ -100,8 +101,8 @@ function freeSlot(state: GameState, side: Side, order: number[]): number {
   for (const i of order) if (!used.has(i)) return i;
   return -1;
 }
-export function freeEnemySlot(state: GameState): number {
-  return freeSlot(state, "enemy", [0, 1, 2, 3, 4, 5]);
+export function freeEnemySlot(state: GameState, order: number[] = [0, 1, 2, 3, 4, 5]): number {
+  return freeSlot(state, "enemy", order);
 }
 export function freeFriendSlot(state: GameState): number {
   return freeSlot(state, "friendly", [3, 1, 4, 0, 5, 2]);
@@ -567,7 +568,7 @@ function killFriendly(state: GameState, u: Unit, killerUid?: string) {
 export function enemyHitChance(state: GameState, u?: Unit, target?: Unit): number {
   let miss = 1 - RULES.enemyBaseHit;
   const spotted = target && u && u.kind !== "scout" && target.spotted === state.turn ? 1 : 0;
-  const steps = state.accModEnemy + (u?.accMod ?? 0) - (partDown(u, "sensors") ? 1 : 0) - rangeSteps(u, target) + spotted;
+  const steps = state.accModEnemy + (u?.accMod ?? 0) - (partDown(u, "sensors") ? 1 : 0) - rangeSteps(u, target, state) + spotted;
   if (steps > 0) for (let i = 0; i < steps; i++) miss *= 0.5;
   else for (let i = 0; i < -steps; i++) miss = Math.min(1, miss * 2);
   const base = 1 - miss;
@@ -579,6 +580,11 @@ export function enemyHitChance(state: GameState, u?: Unit, target?: Unit): numbe
 /** One enemy's turn: its action, then anything bolted on that fires by itself. */
 export function enemyTurn(state: GameState, u: Unit) {
   const free = !(u.stunned > 0 || u.foam || (u.sealed ?? 0) > 0 || (u.pacified ?? 0) > 0 || u.cap);
+  // v1.0: the telegraphed walk comes first. A chase is the whole turn.
+  if (free && moveBeforeAct(state, u)) {
+    if (state.turn >= 2) tripMine(state, u);
+    return;
+  }
   enemyAct(state, u);
   // The Gunner Mech's second burst: same plan, its own aim roll, its own round.
   if (free && u.kind === "gunner" && u.plan?.type === "attack" && u.hp > 0 && state.units.includes(u) && (u.ammo ?? 1) > 0 && state.phase === "player") {
@@ -710,6 +716,7 @@ function planEnemyCore(state: GameState, u: Unit): Plan {
 export function planEnemies(state: GameState) {
   for (const u of living(state, "enemy")) u.plan = planEnemy(state, u);
   teamOrders(state);
+  planMoves(state);
 }
 
 /** Cover and guards step in front of a targeted ally. */
@@ -777,6 +784,7 @@ export function enemyAct(state: GameState, u: Unit) {
     log(state, `${name} idles, reading your badge.`);
     return;
   }
+  if (plan.type === "chase") return;
   if (actSpecial(state, u, plan)) return;
   if (u.hp <= 0 || !state.units.includes(u)) return;
   switch (plan.type) {

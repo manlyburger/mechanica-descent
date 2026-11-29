@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { CARDS, cardName, cardText, type CardId, type UnitKind } from "../game/data";
 import { type Action } from "../game/engine";
+import { CardArt } from "./art";
 
 export type Dispatch = (a: Action) => void;
 
@@ -30,6 +31,7 @@ export function CardView({ card, selected, dim, big, onClick, disabled }: { card
   const cls = ["card", selected ? "sel" : "", dim ? "dim" : "", big ? "big" : "", d.cats.includes("Nightmare") ? "night" : "", d.deploys ? "machine" : "", d.exhaust || card.rounds !== undefined ? "ammo" : ""].join(" ");
   return (
     <button className={cls} onClick={onClick} disabled={disabled}>
+      <CardArt id={card.id} />
       <span className="costs">
         {!d.unplayable && <span className="cost">{d.cost}</span>}
         {d.scrap ? <span className="scrapcost">{d.scrap}S</span> : null}

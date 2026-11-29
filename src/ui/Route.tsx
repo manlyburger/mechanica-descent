@@ -8,6 +8,7 @@ import {
 } from "../game/engine";
 
 import { pct, type Dispatch } from "./shared";
+import { levelStrip } from "../game/levels";
 
 export function Route({ state, dispatch }: { state: GameState; dispatch: Dispatch }) {
   const d = depthFor(state.room);
@@ -16,9 +17,22 @@ export function Route({ state, dispatch }: { state: GameState; dispatch: Dispatc
   const toDecon = RULES.deconEvery - ((state.room - 1) % RULES.deconEvery);
   const lights = d.alwaysLight + leg(state.room) * RULES.legExtraLight;
   const basic = basicOutlook(state.room);
+  const lv = levelStrip(state);
   return (
     <section className="panel">
       <h2>Room {state.room}. Pick a path.</h2>
+      <div className="levelstrip">
+        <div className="lvtitle">{lv.title}</div>
+        <div className="lvpips" aria-label="rooms on this level">
+          {lv.pips.map((p) => (
+            <span key={p.room} className={`lvpip ${p.kind}`} title={`Room ${p.room}`}>
+              {p.kind === "guardian" ? "◆" : p.kind === "done" ? "■" : p.kind === "here" ? "▣" : "□"}
+            </span>
+          ))}
+        </div>
+        <p className="muted">{lv.hazard}</p>
+        <p className="muted">{lv.next}</p>
+      </div>
       {state.routeSnippets.map((s, i) => (
         <p key={i} className={s.startsWith("SIGNAL ANOMALY") ? "snippet glitch" : "snippet"}>
           {s}

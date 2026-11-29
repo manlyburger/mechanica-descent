@@ -15,6 +15,7 @@
 
 import { RULES, label } from "./data";
 import { chance, is, living, log, pick } from "./core";
+import { longRangeFor } from "./levels";
 import type { GameState, Unit } from "./state";
 
 export type Part = "sensors" | "weapon" | "actuator";
@@ -73,9 +74,9 @@ export function afterCover(state: GameState, target: Unit, dmg: number, src: str
 // ---------- range ----------
 
 /** Aim steps lost to distance across the lane: one at four or more columns. */
-export function rangeSteps(attacker: Unit | undefined, target: Unit | undefined): number {
+export function rangeSteps(attacker: Unit | undefined, target: Unit | undefined, state?: GameState): number {
   if (!attacker || !target || is(attacker, "melee")) return 0;
-  return Math.abs(attacker.slot - target.slot) >= RULES.longRange ? 1 : 0;
+  return Math.abs(attacker.slot - target.slot) >= longRangeFor(state) ? 1 : 0;
 }
 
 // ---------- moving along your own line ----------

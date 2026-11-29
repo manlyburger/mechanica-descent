@@ -484,3 +484,7 @@ h2 { font-size: 17px; font-weight: 600; margin: 0 0 8px; letter-spacing: 0.03em;
 .token.elite .tn { color: var(--ochre); }
 .token.press { background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(201, 150, 60, 0.12) 6px 9px); }
 .token.press.due { background-image: repeating-linear-gradient(135deg, transparent 0 5px, rgba(200, 70, 50, 0.3) 5px 9px); }
+
+.token.empty.shift-dest { display: grid; align-content: center; text-align: center; border: 2px dashed var(--gold); color: var(--gold); background: #28221a; font-size: 11px; }
+.shift-preview { margin: 8px 0; padding: 8px; border-left: 3px solid var(--gold); background: #28221a; font-size: 13px; line-height: 1.45; }
+.shift-preview .btn { margin: 6px 4px 0 0; }

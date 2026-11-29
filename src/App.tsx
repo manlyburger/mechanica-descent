@@ -82,7 +82,7 @@ function App() {
             </button>
           </span>
         </div>
-        {inRun && (
+        {inRun && state.phase !== "loadout" && (
           <div className="res">
             <Chip k="Room" v={String(state.room)} />
             <Chip k="HP" v={`${j ? j.hp : 0}/${state.jubeyMax}`} hot={!!j && j.hp <= 2} />

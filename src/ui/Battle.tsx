@@ -17,6 +17,7 @@ import {
   type Unit,
 } from "../game/engine";
 
+import { shiftPreview } from "./shiftPreview";
 import { statusLines, Token } from "./Token";
 import { pct, CardView, type Dispatch } from "./shared";
 
@@ -26,6 +27,7 @@ export function Battle({ state, dispatch }: { state: GameState; dispatch: Dispat
   const [selUid, setSel] = useState<string | null>(null);
   const [inspect, setInspect] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending>(null);
+  const [shiftCmd, setShiftCmd] = useState<string | null>(null);
   const sel = state.hand.find((c) => c.uid === selUid) ?? null;
   const def = sel ? CARDS[sel.id] : null;
   const targets = sel && canPlay(state, sel) ? validTargets(state, sel) : null;
@@ -34,9 +36,13 @@ export function Battle({ state, dispatch }: { state: GameState; dispatch: Dispat
   const friends = living(state, "friendly");
   const recap = state.lastAction === "endTurn" ? state.events : [];
   const inspected = state.units.find((u) => u.uid === inspect && u.hp > 0) ?? null;
+  const commands = inspected ? commandsFor(state, inspected) : [];
+  const shift = inspected?.kind === "jubey" ? commands.find((c) => c.enabled && c.cmd === shiftCmd) : undefined;
+  const destination = shift && inspected ? inspected.slot + (shift.cmd === "shift-left" ? -1 : 1) : null;
   const eject = ejectedCommand(state);
 
   const clear = () => {
+    setShiftCmd(null);
     setSel(null);
     setPending(null);
     setInspect(null);
@@ -53,6 +59,7 @@ export function Battle({ state, dispatch }: { state: GameState; dispatch: Dispat
     }
     if (sel && targets === "column" && u.side === "enemy") return play({ slot: u.slot });
     if (sel && Array.isArray(targets) && targets.includes(u.uid)) return play({ targetId: u.uid });
+    setShiftCmd(null);
     setSel(null);
     setPending(null);
     setInspect(inspect === u.uid ? null : u.uid);
@@ -61,12 +68,17 @@ export function Battle({ state, dispatch }: { state: GameState; dispatch: Dispat
     if (sel && targets === "column") play({ slot });
   };
   const tapCard = (c: CardInst) => {
+    setShiftCmd(null);
     setInspect(null);
     setPending(null);
     if (selUid === c.uid && canPlay(state, c) && validTargets(state, c) === null) return play({});
     setSel(selUid === c.uid ? null : c.uid);
   };
   const runCmd = (c: Command) => {
+    if (inspected?.kind === "jubey" && (c.cmd === "shift-left" || c.cmd === "shift-right")) {
+      setShiftCmd(c.cmd);
+      return;
+    }
     if (c.targets) {
       setPending({ cmd: c });
       setInspect(null);
@@ -94,6 +106,9 @@ export function Battle({ state, dispatch }: { state: GameState; dispatch: Dispat
     <div className={`lane ${isEnemy ? "enemy" : ""}`}>
       {Array.from({ length: RULES.lanes }, (_, i) => {
         const u = side.find((e) => e.slot === i);
+        if (!u && !isEnemy && destination === i) {
+          return <span key={i} className="token empty shift-dest">Shift to<br />col {i + 1}</span>;
+        }
         if (!u) return <button key={i} className={`token empty ${isEnemy && sel && targets === "column" ? "target" : ""}`} onClick={() => tapEmpty(i)} aria-label="empty column" />;
         return <Token key={u.uid} unit={u} state={state} target={glow(u)} open={inspect === u.uid} onClick={() => tapUnit(u)} />;
       })}
@@ -157,9 +172,24 @@ export function Battle({ state, dispatch }: { state: GameState; dispatch: Dispat
               {l}
             </div>
           ))}
-          {commandsFor(state, inspected).map((c) => (
+          {shift && destination !== null && (
+            <div className="shift-preview">
+              <div aria-live="polite" aria-atomic="true">
+                <strong>Shift preview · column {destination + 1}</strong>
+                {shiftPreview(state, inspected, destination).map((line, i) => <div key={i}>{line}</div>)}
+              </div>
+              <button className="btn mini gold" onClick={() => {
+                dispatch({ type: "command", uid: inspected.uid, cmd: shift.cmd });
+                clear();
+              }}>
+                Confirm shift · {state.energy >= RULES.jubeyMoveEnergy ? `${RULES.jubeyMoveEnergy} Energy` : "use cell charge"}
+              </button>
+              <button className="btn mini" onClick={() => setShiftCmd(null)}>Cancel</button>
+            </div>
+          )}
+          {commands.map((c) => (
             <button key={c.cmd} className="btn mini" disabled={!c.enabled} onClick={() => runCmd(c)}>
-              {c.label}
+              {inspected.kind === "jubey" && (c.cmd === "shift-left" || c.cmd === "shift-right") ? `Preview ${c.label.toLowerCase()}` : c.label}
               <small>{c.detail}</small>
             </button>
           ))}

@@ -1,4 +1,4 @@
-# Mechanica Descent — build notes (v1.0)
+# Mechanica Descent — build notes (v1.1)
 
 Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs mark TUNE LATER is a field in `RULES`.
 
@@ -31,7 +31,17 @@ Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs 
 | `src/game/levels.ts` | v1.0 dungeon levels: the four levels, their hazards, guardians and the route strip |
 | `src/game/movement.ts` | v1.0 enemies that walk: Scout flanks, Shield Mech cover, melee chases |
 | `src/ui/art.tsx`, `src/art/` | v1.0 card art: placeholders, and drop-in pictures from `src/art/cards` and `src/art/units` |
-| `src/game/tests/` | 423 tests: the briefs' scenarios, invariants under random play, save/reload |
+| `src/ui/shiftPreview.ts` | v1.1 what a shift of Jubey would change, read from the plans already announced |
+| `src/game/tests/` | 425 tests: the briefs' scenarios, invariants under random play, save/reload |
+
+## What v1.1 adds
+
+Prompt 15: Anthony's patch "Preview Jubey shifts and illustrate starter cards", applied as he sent it on top of v1.0. It applied cleanly; nothing had to be adjusted.
+
+- **Card pictures:** Machine Gun, Crane Smash and Brace now show drawn art (`src/art/cards/GUN.webp`, `CRANE.webp`, `BRACE.webp`, 600 × 360). Every other card keeps its placeholder.
+- **Shift preview:** tapping Shift left or Shift right on Jubey no longer moves at once. It marks the destination column and lists what the move changes, using only plans the enemies have already announced: a melee mech that will chase instead of striking, shots and strikes still aimed at Jubey, cover gained or lost, the press, and a Mortar's shell column and splash. Confirm shift spends the Energy (or a cell charge); Cancel backs out. Nothing is rolled or predicted, so the preview never changes the game.
+- **Loadout screen:** the Room, HP and other run chips stay hidden until the loadout is picked.
+- Two new tests check the preview's wording and that it leaves the game state untouched.
 
 ## What v1.0 adds
 
@@ -752,3 +762,9 @@ Answered in the conversation with a ranked list of options, not stored here.
 > Do 1, 2, 4 for descent
 
 The numbers refer to that list: 1 dungeon levels, 2 placeholder card art, 4 enemies that move. Read as: build all three as v1.0 on a new branch, choosing the open details and marking them tentative.
+
+**Prompt 15 (2026-11-29)**, with one attached patch (uploaded as `Descent-Opening-Improvements.patch`)
+
+> Apply git patch for things like 3 card icons
+
+Read as: apply the attached patch to the current build (v1.0) on a new branch. The patch's own title is "Preview Jubey shifts and illustrate starter cards"; it is committed as he sent it, and this note is a separate commit.

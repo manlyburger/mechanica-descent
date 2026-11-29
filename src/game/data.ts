@@ -385,6 +385,8 @@ export const RULES = {
   // ---- v1.0: dungeon levels (TENTATIVE numbers) ----
   guardians: true, // the last room of each level holds its guardian in place of the pack
   guardianHpPerCycle: 3, // levels 5+ repeat the list; each repeat adds this to the guardian's HP
+  guardianPackFrom: 2, // v1.2: from this level on, part of the room's pack fights alongside the guardian
+  guardianPackJoin: 2, // v1.2: how many of the pack's mechs join (0 = v1.0, guardian replaces the pack)
   guardianScrap: 2, // paid when the guardian goes down; the next reward also shows one rare card
   pressEvery: 3, // Fabrication Floor: the press slams on turns 3, 6, 9 ...
   pressDamage: 2,

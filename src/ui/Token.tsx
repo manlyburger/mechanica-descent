@@ -102,14 +102,24 @@ export function statusLines(state: GameState, u: Unit): string[] {
   return s.filter(Boolean);
 }
 
+/** v1.2: the press countdown for a column, shown on every tile under it (both lanes). */
+export function pressTag(state: GameState, col: number): { text: string; due: boolean } | null {
+  const p = state.lvl.press;
+  if (!p || p.col !== col) return null;
+  const n = p.at - state.turn;
+  return n <= 0 ? { text: "▼ SLAM NOW", due: true } : { text: `▼ PRESS IN ${n}`, due: false };
+}
+
 export function Token({ unit, state, target, open, onClick }: { unit: Unit; state: GameState; target?: boolean; open?: boolean; onClick?: () => void }) {
   const self = unit.side === "friendly";
   const lines = statusLines(state, unit);
+  const press = pressTag(state, unit.slot);
   const alert = unit.plan?.type === "missile" || unit.plan?.type === "eject" || unit.plan?.type === "detonate" || !!unit.malf || (unit.heat ?? 0) >= 2;
   const cls = ["token", unit.kind, unit.elite ? "elite" : "", state.lvl.press?.col === unit.slot ? (state.lvl.press.at === state.turn ? "press due" : "press") : "", self ? "self" : "", unit.crazy ? "crazy" : "", target ? "target" : "", open ? "open" : "", alert ? "missile" : "", unit.foam || (unit.sealed ?? 0) > 0 ? "muted-unit" : "", unit.elevated ? "elevated" : "", unit.prox ? `prox-${unit.prox}` : "", unit.cap ? "restrained" : "", unit.flying ? "flying" : ""].join(" ");
   return (
     <button className={cls} onClick={onClick}>
-      <UnitArt kind={unit.kind} />
+      <UnitArt kind={unit.kind} enemy={!self} />
+      {press && <div className={`presstag${press.due ? " due" : ""}`}>{press.text}</div>}
       <div className="tn">
         {unit.elite ? unit.elite : ((unit.kind === "frame" || unit.kind === "pilot" || (unit.kind === "capsule" && unit.role === "runner")) && unit.pilot ? P.rec(state, unit.pilot)?.name ?? SHORT[unit.kind] : SHORT[unit.kind])}
         {unit.crazy ? " ✱" : ""}

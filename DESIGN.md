@@ -1,4 +1,4 @@
-# Mechanica Descent — build notes (v1.1)
+# Mechanica Descent — build notes (v1.2)
 
 Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs mark TUNE LATER is a field in `RULES`.
 
@@ -34,6 +34,31 @@ Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs 
 | `src/ui/shiftPreview.ts` | v1.1 what a shift of Jubey would change, read from the plans already announced |
 | `src/game/tests/` | 425 tests: the briefs' scenarios, invariants under random play, save/reload |
 
+## What v1.2 adds
+
+Prompts 16 and 17: five quick fixes picked from a list made after checking v1.1 on a 390 × 844 phone screen.
+
+- **Route screen:** the blank box under the level strip is gone. It was the Nightmare actions row (Vent, Abandon, Reorient, Purge) drawn with no buttons in it; it now appears only when one of those actions is available.
+- **Press on the board:** every tile in the press column, in both lanes and including empty ones, now carries a tag counting down to the slam ("▼ PRESS IN 1", then a pulsing red "▼ SLAM NOW") over a stronger stripe. The lane label still names the column and turn.
+- **Spawn log:** a pack now logs as one line in lane order ("The pack: Light, Scout, Light, Zombie, Infested.") instead of one line per mech. The board already shows the columns. Guardian, story and Nightmare arrivals keep their own lines.
+- **Enemy tiles:** until a drawing is in `src/art/units`, every enemy tile shows a thin band coloured by family (basic, heavy, infested, drone, hunter, nightmare, other) with a small silhouette. Light, Scout, Gunner, Shield, Mortar, Rifleman, Level 2/Powered, Drone, Infested and Zombie each have their own; the rest use their family's. Friendly tiles stay plain. A drawing in `src/art/units/<kind>.png` replaces the band as before.
+- **Deeper legs are hard again:** from level 2 on (`guardianPackFrom`), the first 2 basic mechs of the room's pack (`guardianPackJoin`) hold the guardian's room alongside the guardian and its escort; overflow waits in the queue. Level 1 is unchanged, so first-Decon numbers are too. TENTATIVE: 2 was picked from the sim below. `guardianPackJoin: 0` restores v1.0.
+
+### Balance
+
+`npm run sim`, same bot:
+
+| Bot | v1.2 | v1.0 | v0.9 |
+| --- | --- | --- | --- |
+| Careful, goes deeper once: clean after 2 legs | 31% | 39% | 33% |
+| Greedy, goes deeper twice: clean after 3 legs | 17% | 22% | 16% |
+
+With 1 joining mech it was 35% / 20%. First Decon is unchanged (careful 62/67/68%, passive 44%, greedy 65%).
+
+### Checked
+
+- 430 tests pass (five new in `v12.test.ts`). Route, press-coming and press-due fights were screenshotted at 390 × 844 from the built game.
+
 ## What v1.1 adds
 
 Prompt 15: Anthony's patch "Preview Jubey shifts and illustrate starter cards", applied as he sent it on top of v1.0. It applied cleanly; nothing had to be adjusted.
@@ -49,7 +74,7 @@ Prompts 13 and 14: three of the "bigger update" options. Dungeon levels, placeho
 
 ### Dungeon levels
 
-Each leg of four rooms (the stretch between Decon Bays) is now one named level. Room 4, 8, 12 and so on, the last room before each Decon Bay, is that level's guardian room: a titled elite and its escort take the place of the usual pack. After the fourth level the list repeats as "Lower …", and each guardian gains 3 HP per repeat (`guardianHpPerCycle`).
+Each leg of four rooms (the stretch between Decon Bays) is now one named level. Room 4, 8, 12 and so on, the last room before each Decon Bay, is that level's guardian room: a titled elite and its escort take the place of the usual pack. (v1.2: from level 2 on, part of the pack stays; see above.) After the fourth level the list repeats as "Lower …", and each guardian gains 3 HP per repeat (`guardianHpPerCycle`).
 
 | Level | Rooms | What changes | Guardian (room 4 of the leg) |
 | --- | --- | --- | --- |
@@ -768,3 +793,15 @@ The numbers refer to that list: 1 dungeon levels, 2 placeholder card art, 4 enem
 > Apply git patch for things like 3 card icons
 
 Read as: apply the attached patch to the current build (v1.0) on a new branch. The patch's own title is "Preview Jubey shifts and illustrate starter cards"; it is committed as he sent it, and this note is a separate commit.
+
+**Prompt 16 (2026-11-29)**
+
+> Pull latest build and suggest quick enhancements
+
+Answered in the conversation with a list of seven, not stored here.
+
+**Prompt 17 (2026-11-29)**, answering that list
+
+> 1-3, 5,7
+
+The numbers refer to that list: 1 the blank box on the route screen, 2 the press shown on the board, 3 a shorter spawn log, 5 enemy tile identity, 7 deeper legs harder again. Item 4 (more card art) needs Anthony's drawings; item 6 (shift-destination hints) was not picked.

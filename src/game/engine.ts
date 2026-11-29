@@ -294,6 +294,17 @@ function spawnPack(state: GameState) {
   if (isGuardianRoom(state.room)) {
     // v1.0: the level's guardian and its escort hold this room instead of the pack.
     spawnGuardian(state);
+    // v1.2: deeper levels keep some of the ordinary pack, so a guardian room is not the easiest room of the leg.
+    if (levelFor(state.room).number >= RULES.guardianPackFrom) {
+      const join = state.nextPack.filter((k) => BASIC_PACK.includes(k)).slice(0, RULES.guardianPackJoin);
+      const placed: Unit[] = [];
+      for (const k of join) {
+        const slot = freeEnemySlot(state);
+        if (slot < 0) state.queue.push(k);
+        else placed.push(spawn(state, k, "enemy", slot));
+      }
+      if (placed.length) log(state, `It is not alone. Pack mechs hold the room with it: ${placed.map((f) => label(f.kind).replace(/ Mech$/, "")).join(", ")}.`);
+    }
     for (let i = 0; i < state.pendingInfested; i++) state.queue.push("infested");
   } else if (chance(state, nightP)) {
     log(state, "Nightmare card: THE RIFLEMEN FILE IN.");
@@ -304,15 +315,16 @@ function spawnPack(state: GameState) {
     for (let i = 0; i < state.pendingInfested; i++) kinds.push("infested");
     const crazy = chance(state, crazyP);
     if (crazy) log(state, "A mech comes in CRAZY.");
+    const placed: Unit[] = [];
     for (const k of kinds) {
       const slot = freeEnemySlot(state);
       if (slot < 0) {
         state.queue.push(k);
         continue;
       }
-      const u = spawn(state, k, "enemy", slot, { crazy: crazy && k !== "infested" });
-      log(state, `${label(u.kind)}${u.crazy ? " [CRAZY]" : ""} in column ${slot + 1}.`);
+      placed.push(spawn(state, k, "enemy", slot, { crazy: crazy && k !== "infested" }));
     }
+    logPack(state, placed);
   }
   for (const k of extra) {
     const slot = freeEnemySlot(state);
@@ -440,6 +452,17 @@ function beginFight(state: GameState) {
   openTurnOne(state);
 }
 
+const BASIC_PACK: UnitKind[] = ["light", "scout", "gunner", "shieldmech", "mortar", "lvl2"];
+
+/** v1.2: one log line for the whole pack, in lane order. The board already shows the columns. */
+function logPack(state: GameState, foes: Unit[]) {
+  if (!foes.length) return;
+  const names = [...foes]
+    .sort((a, b) => a.slot - b.slot)
+    .map((f) => `${label(f.kind).replace(/ Mech$/, "")}${f.crazy ? " [CRAZY]" : ""}${f.note ? ` (${f.note})` : ""}`);
+  log(state, `The pack: ${names.join(", ")}.`);
+}
+
 function startExtension(state: GameState, kinds: UnitKind[], setup?: (state: GameState, foes: Unit[]) => void) {
   state.extension = true;
   state.wrecks = state.wrecks.filter((w) => w.free);
@@ -448,7 +471,7 @@ function startExtension(state: GameState, kinds: UnitKind[], setup?: (state: Gam
   for (const f of foes) if (is(f, "melee")) f.prox = UNITS[f.kind].startProx ?? 0;
   resetFightState(state);
   setup?.(state, foes);
-  for (const f of foes) log(state, `${label(f.kind)}${f.note ? ` (${f.note})` : ""} in column ${f.slot + 1}.`);
+  logPack(state, foes);
   openTurnOne(state);
 }
 

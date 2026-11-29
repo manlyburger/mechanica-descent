@@ -18,6 +18,9 @@ export function Route({ state, dispatch }: { state: GameState; dispatch: Dispatc
   const lights = d.alwaysLight + leg(state.room) * RULES.legExtraLight;
   const basic = basicOutlook(state.room);
   const lv = levelStrip(state);
+  // Only draw the Nightmare actions row when something can be done: an empty .row
+  // still picks up the panel border and shows as a blank box.
+  const nmOps = (["vent", "abandon", "reorient", "purge"] as const).filter((op) => !NM.nmOpBlock(state, op));
   return (
     <section className="panel">
       <h2>Room {state.room}. Pick a path.</h2>
@@ -50,15 +53,15 @@ export function Route({ state, dispatch }: { state: GameState; dispatch: Dispatc
           room {e.origin.room}. It may join a fight up to room {e.until}.
         </p>
       ))}
+      {nmOps.length > 0 && (
       <div className="row wrap">
-        {(["vent", "abandon", "reorient", "purge"] as const)
-          .filter((op) => !NM.nmOpBlock(state, op))
-          .map((op) => (
+        {nmOps.map((op) => (
             <button key={op} className="btn ghost mini" onClick={() => dispatch({ type: "nm", op })}>
               {{ vent: "Vent ASHMOUTH (1 Scrap, −2 Heat)", abandon: "Abandon ASHMOUTH", reorient: "Reorient (1 Scrap)", purge: "Purge the comms (2 Scrap or Toolkit)" }[op]}
             </button>
           ))}
       </div>
+      )}
       {state.buddy.status === "wrecked" && <p className="muted">Lil Robobuddy: a shell in the rig. It can be rebuilt from {RULES.buddyRebuildCost} wreck Scrap after a fight.</p>}
       {state.buddy.status === "reassembling" && <p className="muted">Lil Robobuddy is reassembling in the rig: back in room {state.buddy.readyRoom}.</p>}
       <p className="muted">

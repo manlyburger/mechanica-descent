@@ -1,6 +1,7 @@
 // A heuristic player for the balance sim, and a random player for the fuzz test.
 // The heuristic bot is a decent-but-not-clever pilot: its results are a floor.
 
+import * as WS from "./workshop";
 import { CARDS, ENERGY_UP, HP_UP, RULES, hasTag, type CardId } from "./data";
 import { allies, enemyHitChance, eventView, jubey, legalActions, living, reduce, type Action, type GameState } from "./engine";
 
@@ -40,7 +41,7 @@ const SAFE: Record<string, string[]> = {
   "hw-salvage": ["drone", "none"],
   "hw-circle": ["drone", "inspect", "mark", "fight"],
   "hw-eats": ["seal", "retreat"],
-  custody: ["keep-pod", "keep-clamp", "dismantle", "release"],
+  custody: ["keep-pod", "keep-clamp", "pstrip", "dismantle", "release"],
   "r8-recovery": ["observe"],
   "r8-brawler": ["lure", "evade"],
   "r8-relay": ["talk", "intercept", "network", "assault"],
@@ -63,7 +64,7 @@ const BOLD: Record<string, string[]> = {
   "hw-salvage": ["leech", "drone", "all"],
   "hw-circle": ["leech", "mark", "fight"],
   "hw-eats": ["harvest", "extract", "seal"],
-  custody: ["keep-pod", "keep-clamp", "tap-hazard", "dismantle", "release"],
+  custody: ["keep-pod", "keep-clamp", "tap-hazard", "tow", "pstrip", "dismantle", "release"],
   "r8-recovery": ["attack"],
   "r8-brawler": ["face"],
   "r8-relay": ["talk", "intercept", "assault"],
@@ -224,6 +225,12 @@ export function botMove(s: GameState, style: BotStyle): Action {
           const a: Action = { type: "pilot", id: r.id, op: "assign", target };
           if (legalActions(s).some((x) => JSON.stringify(x) === JSON.stringify(a))) return a;
         }
+      }
+      // v1.3: cut out a live core before its Predator arrives; bolt on what the stash holds.
+      if (style.machines) {
+        const ws = WS.workshopActions(s);
+        const pickOp = ws.find((w) => w.op === "core") ?? ws.find((w) => w.op === "bolt");
+        if (pickOp) return { type: "workshop", op: pickOp.op, ...pickOp.a };
       }
       if (j && j.hp < j.maxHp && s.cash >= RULES.repairCash) return { type: "repair" };
       if (j && j.hp <= j.maxHp - 2 && s.scrap >= RULES.patchScrap) return { type: "patch" };

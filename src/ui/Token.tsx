@@ -1,5 +1,5 @@
 import { RULES } from "../game/data";
-import { PROX_NAMES, captiveOf, integrityBand, whyNotRestrainable, P, PT, gearLine, type GameState, type Unit } from "../game/engine";
+import { GEAR, PROX_NAMES, captiveOf, integrityBand, whyNotRestrainable, P, PT, gearLine, type GameState, type Unit } from "../game/engine";
 import { SHORT } from "./shared";
 import { UnitArt } from "./art";
 import * as MV from "../game/movement";
@@ -30,6 +30,7 @@ export function statusLines(state: GameState, u: Unit): string[] {
   const s: string[] = [];
   if (u.side === "enemy") {
     if (u.elite) s.push(`GUARDIAN ${u.elite}`);
+    if (u.scramFuse !== undefined) s.push(`SCRAM ${u.scramFuse}: blows for ${RULES.scramBlast} unless defused`);
     if (u.cap) s.push(`${u.cap.state === "secured" ? "SECURED" : "BEING SECURED"} · restraint ${integrityBand(u.cap.integrity)}${u.cap.bands ? ` · ${u.cap.bands} band${u.cap.bands > 1 ? "s" : ""}` : ""}`);
     s.push(planText(state, u));
     if (u.prox !== undefined) s.push(PROX_NAMES[u.prox]);
@@ -50,7 +51,7 @@ export function statusLines(state: GameState, u: Unit): string[] {
     if (u.ammo !== undefined && u.ammo <= 1) s.push(u.ammo === 0 ? "magazine empty" : "last round");
     if (u.kind === "capsule" && u.occupant === "empty") s.push("hatch open");
     if (u.note && !u.note.includes("tapped")) s.push(u.note);
-    const why = whyNotRestrainable(u);
+    const why = whyNotRestrainable(u, state);
     if (why && why !== "not a machine") s.push(why);
   }
   if (u.leech) s.push(`${u.leech.temp ? "offspring " : ""}leech ${u.leech.count}/${RULES.leechMax}`);
@@ -82,8 +83,10 @@ export function statusLines(state: GameState, u: Unit): string[] {
     if (u.kind === "frame") {
       const r = P.rec(state, u.pilot);
       s.push(`${u.chassis} frame${r ? ` · ${r.name}, ${Math.round(P.frameHit(state, r, u) * 100)}% to hit` : " · EMPTY"}`);
-      if (u.faults?.length) s.push(u.faults.join(", "));
+      if (u.faults?.length) s.push(u.faults.map((f) => (f === u.juryRigged ? `${f} (JURY-RIGGED)` : f)).join(", "));
     }
+    if ((u.kind === "frame" || u.kind === "casket") && u.hardpoints?.length) s.push(`hardpoints: ${u.hardpoints.map((h) => GEAR[h as keyof typeof GEAR]?.name ?? h).join(", ")}`);
+    if (u.retrievalTag) s.push("live transponder core: a Predator is homing on it");
     if (u.kind === "pilot") {
       const r = P.rec(state, u.pilot);
       if (r) s.push(`${P.weapon(r)?.name ?? "unarmed"} · ${P.BAND_NAMES[P.band(r.loyalty)]}${P.madnessTotal(r) ? ` · Mad ${P.madnessTotal(r)}%` : ""}`);
@@ -110,6 +113,8 @@ export function pressTag(state: GameState, col: number): { text: string; due: bo
   return n <= 0 ? { text: "▼ SLAM NOW", due: true } : { text: `▼ PRESS IN ${n}`, due: false };
 }
 
+const GEAR_ICON: Record<string, string> = { missilepod: "⇈", extmag: "▮▮", laser: "◎", reactiveplate: "▣", thermalbaffle: "≋" };
+
 export function Token({ unit, state, target, open, onClick }: { unit: Unit; state: GameState; target?: boolean; open?: boolean; onClick?: () => void }) {
   const self = unit.side === "friendly";
   const lines = statusLines(state, unit);
@@ -131,14 +136,21 @@ export function Token({ unit, state, target, open, onClick }: { unit: Unit; stat
         <div className="gearicons" aria-label={gearLine(unit)}>
           {(unit.gear ?? []).filter((g) => g.revealed).map((g) => (
             <span key={g.uid} className={`gi ${g.id}${g.id === "missilepod" && g.cd === 0 ? " ready" : ""}`}>
-              {g.id === "missilepod" ? "⇈" : g.id === "extmag" ? "▮▮" : "◎"}
+              {GEAR_ICON[g.id]}
             </span>
           ))}
         </div>
       )}
       {unit.plan?.laser && <div className="laserdot" aria-hidden="true" />}
       {unit.prox !== undefined && unit.prox > 0 && !unit.cap && <div className="proxtag">{unit.prox >= RULES.proxEngaged ? "IN REACH" : "CLOSING"}</div>}
-      {unit.cap && <div className="proxtag cap">{unit.cap.state === "secured" ? "SECURED" : "SECURING"}</div>}
+      {unit.scramFuse !== undefined ? <div className="proxtag scram">SCRAM {unit.scramFuse}</div> : unit.cap && <div className="proxtag cap">{unit.cap.state === "secured" ? "SECURED" : "SECURING"}</div>}
+      {self && !!unit.hardpoints?.length && (
+        <div className="gearicons hp" aria-label={`hardpoints: ${unit.hardpoints.join(", ")}`}>
+          {unit.hardpoints.map((h, i) => (
+            <span key={i} className={`gi ${h}`}>{GEAR_ICON[h as keyof typeof GEAR_ICON]}</span>
+          ))}
+        </div>
+      )}
       <div className="th">
         {unit.hp}/{unit.maxHp}
         {unit.armor > 0 ? ` ◈${unit.armor}` : ""}

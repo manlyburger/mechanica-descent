@@ -502,3 +502,13 @@ h2 { font-size: 17px; font-weight: 600; margin: 0 0 8px; letter-spacing: 0.03em;
 .token.press .tn { margin-top: 9px; }
 .token.press .uart + .presstag + .tn, .token.press .uart ~ .tn { margin-top: 0; }
 @media (min-width: 720px) { .presstag { font-size: 9px; } }
+
+/* v1.3: workshop panel, scram tag, hardpoint badges on your frames. */
+.workshop .refit { border-top: 1px solid var(--line, #3a3426); padding-top: 6px; margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+.workshop .pair { display: flex; gap: 4px; }
+.workshop .pair > .btn { flex: 1; }
+.workshop p.small { font-size: 11px; margin: 2px 0; }
+.proxtag.scram { background: var(--blood); color: #fff; animation: press-due 0.9s infinite; }
+@media (prefers-reduced-motion: reduce) { .proxtag.scram { animation: none; } }
+.gearicons.hp { color: #9fe0d8; }
+.ver { font-size: 9px; letter-spacing: 0.1em; color: var(--muted, #8a8170); margin-left: 4px; }

@@ -3,14 +3,22 @@
 // instance and stored on it: inspecting never rerolls.
 
 import { RULES, label, type UnitKind } from "./data";
-import { addScrap, chance, deal, is, living, log, pick, roll, uid } from "./core";
+import { chance, deal, is, living, log, pick, roll, uid } from "./core";
 import { newItem, partyObservation } from "./pilots";
 import type { EnemyGear, GameState, Unit } from "./state";
 
-export const GEAR: Record<EnemyGear["id"], { name: string; text: string; conceal: number; weight: number }> = {
-  missilepod: { name: "Add-On Missile Pod", text: `A shoulder rack: a 2-damage missile at a random target every ${RULES.missilePodCooldown + 1} turns.`, conceal: 0, weight: 1 },
-  extmag: { name: "Extended Magazine", text: `Holds ${Math.ceil(RULES.magazine * 1.5)} rounds instead of ${RULES.magazine}: it reloads less often.`, conceal: 0.1, weight: 2 },
-  laser: { name: "Laser Sight", text: `+${Math.round(RULES.laserBonus * 100)}% to hit.`, conceal: 0.05, weight: 1 },
+/** `frame` is what it does once bolted onto one of your frames (v1.3); `bolt` is the Scrap to fit it. */
+export const GEAR: Record<EnemyGear["id"], { name: string; short: string; text: string; frame: string; conceal: number; weight: number; bolt: number }> = {
+  missilepod: { name: "Add-On Missile Pod", short: "MSL", text: `A shoulder rack: a 2-damage missile at a random target every ${RULES.missilePodCooldown + 1} turns.`, frame: `A ${RULES.missilePodDamage}-damage missile at a random enemy every ${RULES.frameMissileCooldown + 1} turns.`, conceal: 0, weight: 1, bolt: 2 },
+  extmag: { name: "Extended Magazine", short: "MAG", text: `Holds ${Math.ceil(RULES.magazine * 1.5)} rounds instead of ${RULES.magazine}: it reloads less often.`, frame: "The frame's first attack each fight deals +1.", conceal: 0.1, weight: 2, bolt: 1 },
+  laser: { name: "Laser Sight", short: "LSR", text: `+${Math.round(RULES.laserBonus * 100)}% to hit.`, frame: `+${Math.round(RULES.laserBonus * 100)}% frame accuracy.`, conceal: 0.05, weight: 1, bolt: 1 },
+  reactiveplate: { name: "Reactive Weld Plate", short: "PLT", text: "+1 armor.", frame: "+1 armor on the frame.", conceal: 0, weight: 1, bolt: 2 },
+  thermalbaffle: { name: "Thermal Baffle", short: "BFL", text: "Immune to Burn.", frame: "Immune to Burn. On CASKET-13: −1 heat each deployment.", conceal: 0.05, weight: 1, bolt: 2 },
+};
+/** v1.3: who can carry the two new modules. The rest go by whether there is a gun to fit them to. */
+const SOURCES: Partial<Record<EnemyGear["id"], UnitKind[]>> = {
+  reactiveplate: ["shieldmech", "predator"],
+  thermalbaffle: ["kilnheart"],
 };
 
 /** Enemies with a gun that has to be reloaded. */
@@ -28,6 +36,8 @@ export function magazine(u: Unit): number {
   return has(u, "extmag") && !u.partsDown?.includes("weapon") ? Math.ceil(base * 1.5) : base;
 }
 export function allowed(kind: UnitKind, id: EnemyGear["id"]): boolean {
+  const only = SOURCES[id];
+  if (only) return only.includes(kind);
   if (id === "missilepod") return true;
   return MAGAZINE.includes(kind); // a sight or a magazine needs a gun
 }
@@ -83,6 +93,9 @@ export function prepEnemy(state: GameState, u: Unit) {
         u.gear = rollIds(state, u.kind, n).map((id) => makeGear(state, id));
       }
     }
+    // v1.3: the Breaker runs hot by design. Its baffle is part of the frame, not a roll.
+    if (u.kind === "kilnheart" && !has(u, "thermalbaffle")) u.gear = [...(u.gear ?? []), makeGear(state, "thermalbaffle")];
+    if (has(u, "reactiveplate")) u.armor += 1;
   }
   if (u.ammo === undefined && MAGAZINE.includes(u.kind)) u.ammo = magazine(u);
   for (const g of u.gear ?? []) {
@@ -151,15 +164,26 @@ export function missilePod(state: GameState, u: Unit, pickTarget: (u: Unit) => U
   else log(state, `The missile pod round goes wide.`);
 }
 
-/** One salvage roll per installed item, ever. A sight can become pilot equipment. */
+/**
+ * One salvage roll per installed item, ever. A sight can become pilot equipment.
+ * v1.3: anything else that survives goes to the workshop stash, to bolt onto a frame,
+ * instead of being melted down for 2 Scrap.
+ */
 export function salvageGear(state: GameState, u: Unit) {
   for (const g of u.gear ?? []) {
     if (!chance(state, RULES.gearSalvage)) continue;
     if (g.id === "laser") {
       state.items.push(newItem(state, "targeting"));
       log(state, "The Laser Sight comes off intact: Stabilized Targeting module for your pilots.");
-    } else addScrap(state, 2, `Salvaged ${GEAR[g.id].name}`);
+    } else {
+      state.frameGear.push({ uid: uid(state, "fg"), id: g.id });
+      log(state, `Salvaged ${GEAR[g.id].name} intact: in the workshop stash, to bolt onto a frame at a Tech Stop.`);
+    }
   }
+}
+/** v1.3: Burn does nothing to anything wearing a Thermal Baffle, yours or theirs. */
+export function burnImmune(u: Unit): boolean {
+  return !!has(u, "thermalbaffle") || !!u.hardpoints?.includes("thermalbaffle");
 }
 
 export function gearLine(u: Unit): string {

@@ -6,6 +6,7 @@ import { RULES, UNITS, label, type UnitKind } from "./data";
 import { loseCaptive } from "./capture";
 import { setPilot } from "./team";
 import { addScrap, allies, chance, deal, freeEnemySlot, freeFriendSlot, is, living, log, pick, roll, spawn, takeWreck, uid } from "./core";
+import { activeFault, extmagBonus, laserFrameBonus } from "./workshop";
 import { FLEE_NAMES, FRAME_FAULTS, ITEMS, PR, R8_PILOTS, SPECS, TRAITS, TRAIT_SPEC, FLEEING_TRAITS, ALLY_ITEMS, CAPTIVE_ITEMS, type Chassis, type ItemDef, type Spec, type Stat } from "./pilots-data";
 import type { GameState, ItemInst, PilotRec, Unit } from "./state";
 import { CALLSIGN, type Role } from "./team-text";
@@ -168,7 +169,7 @@ function clampHit(p: number) {
   return Math.max(PR.hitFloor, Math.min(PR.hitCeiling, p));
 }
 export function frameHit(state: GameState, r: PilotRec, f: Unit): number {
-  return clampHit(PR.pilotBaseHit + accuracy(state, r, f) - (f.faults?.includes("sensors") ? 0.1 : 0));
+  return clampHit(PR.pilotBaseHit + accuracy(state, r, f) - (activeFault(f, "sensors") ? 0.1 : 0) + laserFrameBonus(f));
 }
 export function weapon(r: PilotRec): ItemDef | undefined {
   const w = r.slots.find((x) => x && ITEMS[x.id].cat === "weapon");
@@ -301,8 +302,14 @@ export function dropCaptiveRecord(state: GameState, id: string) {
   state.captives = state.captives.filter((x) => x !== c);
   const holder = state.units.find((u) => u.uid === c.holder);
   if (holder) holder.holding = undefined;
+  // v1.3: coming out of cryo-sedation takes a room.
+  const r = rec(state, id);
+  if (r && holder?.kind === "pod" && state.rigUpgrades.includes("cryopod")) r.rest = Math.max(r.rest ?? 0, 1);
 }
 
+export function unassignPilot(state: GameState, r: PilotRec) {
+  unassign(state, r);
+}
 function unassign(state: GameState, r: PilotRec) {
   for (const u of state.units) if (u.kind === "frame" && u.pilot === r.id) u.pilot = undefined;
   state.units = state.units.filter((u) => !(u.kind === "pilot" && u.pilot === r.id && u.side === "friendly"));
@@ -453,8 +460,10 @@ export function pilotsRoomStart(state: GameState) {
       // Escape strain: their will to get out, less what holds them.
       const holder = state.units.find((u) => u.uid === state.captives.find((c) => c.pilot === r.id)?.holder);
       const less = r.slots.reduce((n, x) => n + (x ? (ITEMS[x.id].strain ?? 0) : 0), 0) + (holder?.kind === "pod" ? PR.strainPod : 0);
+      const cryo = holder?.kind === "pod" && state.rigUpgrades.includes("cryopod");
       const add = Math.max(0, PR.strainBase[band(r.loyalty)] - less);
-      if (r.assignment === "") r.strain = Math.min(100, r.strain + add);
+      const addNow = cryo ? Math.floor(add / 2) : add; // v1.3: Cryo-Sedation Manifold
+      if (r.assignment === "") r.strain = Math.min(100, r.strain + addNow);
       if (r.strain >= 100) {
         log(state, `${r.name} slips custody.`);
         r.strain = 0;
@@ -465,7 +474,8 @@ export function pilotsRoomStart(state: GameState) {
       if (r.strain >= PR.strainWarn) log(state, `${r.name} is restless. Restraints are being worked at.`);
       else if (has(r, "diagrelay") && r.strain >= PR.strainWarnDiag) log(state, `Custody Diagnostic Relay: ${r.name}'s restraints are under steady strain (${r.strain}).`);
       // Suit transmitter: radio, not speech. A gag does nothing; an isolator does.
-      if (isTeam(r) && pursuing && !has(r, "isolator") && chance(state, PR.beaconPing)) {
+      const faraday = holder?.kind === "pod" && state.rigUpgrades.includes("faradaypod"); // v1.3
+      if (isTeam(r) && pursuing && !has(r, "isolator") && !faraday && chance(state, PR.beaconPing)) {
         t.knowsPlayer = true;
         if (has(r, "monitor")) log(state, `Communication Monitor: ${r.name}'s suit transmitter just pinged their section. Your position is out.`);
       }
@@ -498,7 +508,7 @@ export function pilotsFightStart(state: GameState) {
   state.nightmareFight = state.extension || living(state, "enemy").some((e) => ["rifleman", "prisoner", "deadframe", "mimic", "casket"].includes(e.kind)) || living(state, "friendly").some((u) => u.kind === "casket");
   if (state.nightmareFight && state.roster.some((r) => r.assignment)) log(state, "This is a Nightmare fight. Your pilots' Mental will matter.");
   for (const f of living(state, "friendly").filter((u) => u.kind === "frame")) {
-    if (f.faults?.includes("reactor")) deal(state, f, 1, "Frame reactor fault", { noLeech: true });
+    if (activeFault(f, "reactor")) deal(state, f, 1, "Frame reactor fault", { noLeech: true });
     const r = rec(state, f.pilot);
     if (r && assignBlock({ ...state, phase: "route" } as GameState, r, f.uid)) {
       log(state, `${r.name} will not get into the frame.`);
@@ -632,7 +642,7 @@ export function frameAct(state: GameState, u: Unit, attack: (tgt: Unit, dmg: num
     return;
   }
   if (u.bolting) return bolt(state, u, r);
-  if (u.faults?.includes("movement") && state.turn % 2 === 0) {
+  if (activeFault(u, "movement") && state.turn % 2 === 0) {
     log(state, `${r.name}'s frame lurches on its bad leg and loses the turn.`);
     return;
   }
@@ -648,7 +658,7 @@ export function frameAct(state: GameState, u: Unit, attack: (tgt: Unit, dmg: num
     return;
   }
   const tgt = foes.slice().sort((a, b) => Math.abs(a.slot - u.slot) - Math.abs(b.slot - u.slot))[0];
-  const dmg = Math.max(0, u.atk - (u.faults?.includes("weapon") ? 1 : 0) + assaultBonus(r, u));
+  const dmg = Math.max(0, u.atk - (activeFault(u, "weapon") ? 1 : 0) + assaultBonus(r, u) + extmagBonus(u));
   attack(tgt, dmg, frameHit(state, r, u));
 }
 
@@ -740,8 +750,8 @@ export function frameLost(state: GameState, f: Unit): "dead" | "away" | "back" |
   if (!r) return "none";
   f.pilot = undefined;
   r.assignment = "";
-  const seal = f.faults?.includes("seal") && !has(r, "escapebeacon");
-  const unsurvivable = !!seal && !!f.faults?.includes("reactor");
+  const seal = activeFault(f, "seal") && !has(r, "escapebeacon");
+  const unsurvivable = !!seal && activeFault(f, "reactor");
   log(state, seal ? `The frame's weak seal jams. ${r.name} is still inside when it comes apart.` : `${r.name} ejects as the frame comes apart.`);
   const alive = exposure(state, r, seal ? PR.sealExposure : PR.ejectExposure, "Frame destroyed", unsurvivable);
   if (!alive) return "dead";
@@ -806,12 +816,13 @@ export function spawnFrame(state: GameState, chassis: Chassis, faults: string[],
   const slot = freeFriendSlot(state);
   if (slot < 0) return undefined;
   const [hp, atk, armor] = PR.frameStats[chassis];
-  return spawn(state, "frame", "friendly", slot, { chassis, faults, hp: hp - hpLoss, maxHp: hp, atk, armor });
+  return spawn(state, "frame", "friendly", slot, { chassis, faults, hp: hp - hpLoss, maxHp: hp, atk, armor, baseArmor: armor, hardpoints: [] });
 }
 
 export function frameText(f: Unit): string {
-  const faults = f.faults?.length ? f.faults.map((x) => FRAME_FAULTS[x].name).join(", ") : "no known faults";
-  return `${f.chassis} frame, ${f.hp}/${f.maxHp} HP, ${f.atk} dmg${f.armor ? `, ${f.armor} armor` : ""}. ${faults}.`;
+  const faults = f.faults?.length ? f.faults.map((x) => FRAME_FAULTS[x].name + (x === f.juryRigged ? " (jury-rigged)" : "")).join(", ") : "no known faults";
+  const hp = f.hardpoints?.length ? ` Hardpoints: ${f.hardpoints.join(", ")}.` : "";
+  return `${f.towedFrom ? `Towed ${label(f.towedFrom)}, ` : ""}${f.chassis} frame, ${f.hp}/${f.maxHp} HP, ${f.atk} dmg${f.armor ? `, ${f.armor} armor` : ""}. ${faults}.${hp}`;
 }
 
 // ---------- the fleeing pilot ----------

@@ -2,6 +2,7 @@
 // story (recovery attempt, the Brawler, Cut the Relay, the flying pod,
 // negotiation), and The Prisoner That Repairs Itself.
 
+import * as WS from "./workshop";
 import { CARDS, REWARD_POOL, RULES } from "./data";
 import { addCard, addScrap, allies, canPayEnergy, chance, deal, freeFriendSlot, hasAlly, inDeck, jubey, log, payEnergy, pick, roll, spawn } from "./core";
 import { PILOTED, rec, rollParts } from "./pilots";
@@ -123,7 +124,13 @@ export function storyView(state: GameState): EventView | null {
         o.push(opt("tap-weak", "Memory Tap: Weakness Analysis", "1 Energy. One machine in the next fight takes +1.", en(1)));
         o.push(opt("tap-cache", "Memory Tap: Cache Trace", "1 Energy. A parts locker by the next Tech Stop.", en(1)));
       }
-      if (!item.pilot) o.push(opt("dismantle", "Dismantle it", `+${dismantleValue(item)} Scrap. No Threat.`));
+      // v1.3: a mech that can be flown can come with you, or come apart carefully.
+      if (item.tow) {
+        const why = WS.towBlock(state, item);
+        o.push(opt("tow", `Tow it intact (${item.tow.chassis} frame)`, why ?? WS.towDetail(state, item), !why));
+        o.push(opt("pstrip", "Precision Strip", WS.stripDetail(item)));
+      }
+      if (!item.pilot) o.push(opt("dismantle", item.tow ? "Field Dismantle" : "Dismantle it", `+${dismantleValue(item)} Scrap. No Threat.`));
       o.push(opt("release", item.pilot ? "Let the pilot go" : "Leave it", item.pilot ? "They walk out. They may come back in a new frame." : "No reward."));
       return { title: "In your custody", lines, options: o };
     }
@@ -285,6 +292,10 @@ export function resolveStory(state: GameState, option: string, flow: Flow) {
       } else if (option === "keep-pod") {
         const pod = vacantPod(state);
         if (pod) takeCaptive(state, item, pod);
+      } else if (option === "tow") {
+        if (!WS.towFrame(state, item)) return;
+      } else if (option === "pstrip") {
+        WS.precisionStrip(state, item);
       } else if (option === "dismantle") {
         addScrap(state, dismantleValue(item), `Dismantled ${item.label.replace(/^The /, "the ")}`);
         if (PILOTED.includes(item.kind)) rollParts(state, item.id, "Its cockpit");

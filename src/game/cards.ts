@@ -32,6 +32,7 @@ import {
   unit,
 } from "./core";
 import type { CardInst, GameState, Unit } from "./state";
+import { defuseBlock, defuseScram } from "./workshop";
 import { applyBand, bandTargets, canApprehend, captiveOf, dismantleCaptive, heldBy, loseCaptive, podFits, resolveTap, secured, tapSources, transferCaptive, vacantPod, type TapChoice } from "./capture";
 import { stabilize } from "./pursuit";
 import { has, lockShackles, rec as pilotRec } from "./pilots";
@@ -367,6 +368,7 @@ export function playCard(state: GameState, cardUid: string, targetId?: string, s
       t.foam = true;
       t.mood = "foamed";
       log(state, `Industrial foam swallows ${label(t.kind)}.`);
+      if (t.cap) defuseScram(state, t, "Maintenance Foam"); // v1.3
       stabilize(state, t);
       break;
     }
@@ -403,6 +405,11 @@ export function playCard(state: GameState, cardUid: string, targetId?: string, s
     }
     case "MEMTAP":
       state.tap = target!.uid;
+      // v1.3: reading its cockpit overwrites the scram routine and wipes the transponder.
+      if (target!.side === "enemy") {
+        target!.scrubbed = true;
+        defuseScram(state, target!, "Memory Tap");
+      }
       log(state, `Memory Tap connected to ${target!.side === "enemy" ? "the " + label(target!.kind) : captiveOf(state, target!.uid)?.label ?? "the captive"}. Choose what to read.`);
       break;
     default:
@@ -437,6 +444,10 @@ export function commandsFor(state: GameState, u: Unit): Command[] {
     if (u.leech && !u.leech.temp) add("risky", "Risky Extraction", `+${RULES.riskyExtractScrap} Scrap, 1 damage to host. The Leech is spent for this fight.`);
     if ((u.wedge ?? 0) > 0) add("unwedge", "Remove the Wedge", `${RULES.wedgeRemoveEnergy} Energy. The cockpit can open and eject again.`, en(RULES.wedgeRemoveEnergy));
     if (u.cap) add("unbind", "Release it", "Take the restraints off. It is free again.");
+    if (u.scramFuse !== undefined) {
+      const why = defuseBlock(state, u);
+      add("defuse", "Defuse Scram", why ?? `${RULES.defuseEnergy} Energy: pull the fuse by hand before the core blows.`, !why && en(RULES.defuseEnergy));
+    }
     if (restrainTarget(u)) {
       const why = restrainCommandBlock(state, u);
       for (const it of restraintsInStore(state)) add(`restrain:${it.id}`, `Restrain: ${ITEMS[it.id].name}`, why ?? `${Math.round(capsuleOdds(state, u, it.id) * 100)}% · rank ${ITEMS[it.id].rank} · ${RULES.restrainEnergy} Energy. Bound and walked by your crew. On a miss they bolt next turn.`, !why);
@@ -467,7 +478,7 @@ export function commandsFor(state: GameState, u: Unit): Command[] {
       const held = heldBy(state, u);
       const cap = captiveOf(state, u.uid);
       const pod = vacantPod(state);
-      if (!held && !cap) add("apprehend", "Apprehend", `Grapple one machine at ${RULES.captureHp} HP or less, or a disabled one. It locks on the following action.`, true, living(state, "enemy").filter(canApprehend).map((x) => x.uid));
+      if (!held && !cap) add("apprehend", "Apprehend", `Grapple one machine at ${RULES.captureHp} HP or less, or a disabled one. It locks on the following action.`, true, living(state, "enemy").filter((x) => canApprehend(x, state)).map((x) => x.uid));
       if (cap) add("transfer", "Transfer to the Pod", pod ? "Hand the captive over. The Clampjaw is free to capture again." : "No vacant Pod.", !!pod && podFits(cap.kind, !!cap.pilot && cap.kind !== "capsule"));
       if (cap) add("letgo", "Release the captive", "Open the clamps on purpose.");
       if (held) add("letgo", "Let go", "Open the clamps. Lockbands, if any, stay on.");
@@ -607,6 +618,10 @@ export function runCommand(state: GameState, uidOf: string, cmd: string, targetI
       payEnergy(state, RULES.wedgeRemoveEnergy, true);
       u.wedge = 0;
       log(state, `You knock the Wedge out of the ${label(u.kind)}'s release track.`);
+      break;
+    case "defuse":
+      payEnergy(state, RULES.defuseEnergy, true);
+      defuseScram(state, u, "by hand");
       break;
     case "unbind":
       u.cap = undefined;

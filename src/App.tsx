@@ -21,8 +21,8 @@ import { newSeed, Chip, Log } from "./ui/shared";
 import { Crew } from "./ui/Crew";
 
 import "./App.css";
-const KEY = "mechanica-descent-v10";
-const OLD_KEYS = ["mechanica-descent-v9", "mechanica-descent-v8", "mechanica-descent-v7", "mechanica-descent-v6"];
+const KEY = "mechanica-descent-v11";
+const OLD_KEYS = ["mechanica-descent-v10", "mechanica-descent-v9", "mechanica-descent-v8", "mechanica-descent-v7", "mechanica-descent-v6"];
 
 function load(): GameState {
   try {
@@ -69,7 +69,7 @@ function App() {
       <header className="top">
         <div className="titlebar">
           <div>
-            <span className="brand">MECHANICA</span> <span className="sub">DESCENT</span>
+            <span className="brand">MECHANICA</span> <span className="sub">DESCENT</span> <span className="ver">v1.3</span>
           </div>
           <span className="topbtns">
             {inRun && (P.crewCount(state) > 0 || state.items.length > 0 || state.parts > 0) && (

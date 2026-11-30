@@ -27,6 +27,7 @@ import { onStalkerKilled } from "./stalkers";
 import { afterCover, partDown, partHit, rangeSteps } from "./parts";
 import { moveBeforeAct, planMoves } from "./movement";
 import { casketAct, nmOnKilled, nmPlan } from "./nightmare";
+import { hardpointKnock } from "./workshop";
 
 /** Scrap a wreck of this kind holds. */
 export function wreckValue(kind: UnitKind): number {
@@ -342,6 +343,7 @@ export function deal(state: GameState, target: Unit | undefined, amount: number,
   }
   onDamaged(state, target);
   if (target.hp > 0) partHit(state, target, dmg);
+  if (target.hp > 0) hardpointKnock(state, target, dmg); // v1.3
   const l = target.leech;
   if (l && target.side === "enemy" && !opts.noLeech && !l.firedTurn && target.dmgTurn >= RULES.leechThreshold) extract(state, target);
   if (target.hp <= 0 && target.kind === "pilot" && target.side === "friendly" && !opts.unsurvivable) {

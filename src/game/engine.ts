@@ -63,6 +63,7 @@ import { magazine, makeGear, prepEnemies, prepEnemy, rescan } from "./gear";
 import { buddyRoomStart, collectPods, openRecoveryScreen, recoveryAvailable, resolveCapsule, settleBuddy } from "./recovery";
 import { onPickPath, resolveStalkers, spawnStalker, stalker, stalkersRoomStart, createStalker } from "./stalkers";
 import { migrateObservation } from "./pilots";
+import { burnImmune, rollRigOffer, tickScram, workshopActions, workshopFightEnd, workshopOp, workshopTurnStart } from "./workshop";
 import { isGuardianRoom, levelFightStart, levelFor, levelRoomStart, levelTurnEnd, levelWeight, newLevelState, settleGuardian, spawnGuardian } from "./levels";
 import { newNm, nmFightStart, nmNavigationToll, nmOp, nmOpBlock, nmPackTweaks, nmRoomStart, nmTryOpen, schedule as nmSchedule, type NmOp, type NmRoomId } from "./nightmare";
 
@@ -73,6 +74,7 @@ export * as ST from "./stalkers";
 export * as PT from "./parts";
 export * as RS from "./restraint";
 export * as NM from "./nightmare";
+export * as WS from "./workshop";
 export type { Action, CardInst, GameState, Unit, Wreck, Plan } from "./state";
 export { canPlay, whyNot, validTargets, commandsFor, ejectedCommand, tapCommands, type Command } from "./cards";
 export { integrityBand, captiveOf, whyNotRestrainable } from "./capture";
@@ -515,6 +517,11 @@ function beginPlayerTurn(state: GameState) {
   state.phase = "player";
   state.turn += 1;
   state.energy = state.energyCap + state.bonusEnergy;
+  if (state.towDebt > 0 && state.turn === 1) {
+    state.energy = Math.max(0, state.energy - state.towDebt);
+    log(state, `Towing cost you ${state.towDebt} Energy this turn.`);
+    state.towDebt = 0;
+  }
   state.block = 0;
   state.salvagedThisTurn = false;
   for (const u of state.units) u.moved = false;
@@ -536,7 +543,10 @@ function beginPlayerTurn(state: GameState) {
     }
   }
   for (const u of living(state)) {
-    if (u.burn > 0 && u.hp > 0) {
+    if (u.burn > 0 && u.hp > 0 && burnImmune(u)) {
+      u.burn = 0;
+      log(state, `${label(u.kind)}'s Thermal Baffle sheds the heat.`);
+    } else if (u.burn > 0 && u.hp > 0) {
       u.burn -= 1;
       log(state, `${label(u.kind)} burns.`);
       deal(state, u, 1, "Fire", { noLeech: false });
@@ -571,12 +581,15 @@ function beginPlayerTurn(state: GameState) {
   state.bonusDraw = 0;
   planEnemies(state);
   pilotsTurnStart(state);
+  workshopTurnStart(state);
+  if (isOver(state)) return;
   checkClear(state);
 }
 
 /** Runs once when a fight ends: pays out, clears statuses, sends temporary things home. */
 function endFight(state: GameState) {
   pilotsFightEnd(state);
+  workshopFightEnd(state);
   if (state.pendingScrap > 0) {
     addScrap(state, state.pendingScrap, "Bonus salvage");
     state.pendingScrap = 0;
@@ -736,6 +749,7 @@ function afterReward(state: GameState) {
 function toTech(state: GameState) {
   state.phase = "tech";
   rollShop(state);
+  rollRigOffer(state);
   if (state.intel.cache > 0) addScrap(state, state.intel.cache, "The parts locker your records pointed to");
   else if (state.intel.cache < 0) {
     state.threat += 1;
@@ -775,6 +789,8 @@ function endTurn(state: GameState) {
     if (u.hp <= 0) continue;
     enemyTurn(state, u);
   }
+  if (isOver(state)) return;
+  tickScram(state);
   if (isOver(state)) return;
   arrive(state);
   levelTurnEnd(state);
@@ -993,6 +1009,9 @@ export function reduce(prev: GameState, action: Action): GameState {
     case "buy":
       buy(state, action.index);
       break;
+    case "workshop":
+      workshopOp(state, action.op, action);
+      break;
     case "nextRoom":
       if (state.phase === "tech") startRoom(state);
       break;
@@ -1029,7 +1048,7 @@ export function migrate(raw: unknown): GameState | null {
   const s = raw as GameState & { v: number };
   if (!s || typeof s !== "object" || !Array.isArray(s.roster)) return null;
   if (s.v === SAVE_VERSION_) return s;
-  if (s.v !== 6 && s.v !== 7 && s.v !== 8 && s.v !== 9) return null;
+  if (s.v !== 6 && s.v !== 7 && s.v !== 8 && s.v !== 9 && s.v !== 10) return null;
   const st = structuredClone(s) as GameState;
   for (const r of st.roster) migrateObservation(st.seed, r);
   st.pods = st.pods ?? [];
@@ -1043,6 +1062,12 @@ export function migrate(raw: unknown): GameState | null {
   st.salvagedThisRoom = st.salvagedThisRoom ?? false; // v8
   st.nm = st.nm ?? newNm(); // v9
   st.lvl = st.lvl ?? newLevelState(); // v10
+  st.frameGear = st.frameGear ?? []; // v11
+  st.rigUpgrades = st.rigUpgrades ?? [];
+  st.rigOffer = st.rigOffer ?? null;
+  st.juryRigRoom = st.juryRigRoom ?? -1;
+  st.towDebt = st.towDebt ?? 0;
+  for (const u of st.units) if ((u.kind === "frame" || u.kind === "casket") && u.side === "friendly") u.hardpoints = u.hardpoints ?? [];
   st.v = SAVE_VERSION_;
   return st;
 }
@@ -1138,6 +1163,7 @@ export function legalActions(state: GameState): Action[] {
       state.shop.forEach((id, i) => {
         if (id && state.scrap >= ITEMS_[id].price) out.push({ type: "buy", index: i });
       });
+      for (const w of workshopActions(state)) out.push({ type: "workshop", op: w.op, ...w.a });
       for (const c of state.captives) {
         out.push({ type: "captive", holder: c.holder, what: "release" });
         if (!c.pilot) out.push({ type: "captive", holder: c.holder, what: "dismantle" });

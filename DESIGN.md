@@ -1,4 +1,4 @@
-# Mechanica Descent — build notes (v1.2)
+# Mechanica Descent — build notes (v1.3)
 
 Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs mark TUNE LATER is a field in `RULES`.
 
@@ -32,7 +32,99 @@ Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs 
 | `src/game/movement.ts` | v1.0 enemies that walk: Scout flanks, Shield Mech cover, melee chases |
 | `src/ui/art.tsx`, `src/art/` | v1.0 card art: placeholders, and drop-in pictures from `src/art/cards` and `src/art/units` |
 | `src/ui/shiftPreview.ts` | v1.1 what a shift of Jubey would change, read from the plans already announced |
-| `src/game/tests/` | 425 tests: the briefs' scenarios, invariants under random play, save/reload |
+| `src/game/workshop.ts` | v1.3 capture and workshop refit loop: scram fuses, towing and precision strips, hardpoints, the Tech Stop workshop, capture-rig upgrades |
+| `src/game/tests/` | 464 tests: the briefs' scenarios, invariants under random play, save/reload |
+
+## What v1.3 adds
+
+Prompt 18: brief 08, "Capture & Workshop Refit Loop", written by Gemini (`docs/briefs/08-capture-and-workshop-refit-loop.txt`, with its drop-in code in `08b-capture-and-workshop-drop-in-modules.txt`). The brief named the minified helpers of the built bundle (`GS`, `If`, `la`, `KS` …). This build uses the source names below. The drop-in code was used as a spec, not pasted in.
+
+| Brief | This build |
+| --- | --- |
+| `g`, `B` | `RULES` (data.ts), `PR` (pilots-data.ts) |
+| `la` (gear dictionary) | `GEAR` (gear.ts) |
+| `If` (spawn a friendly frame) | `spawnFrame` / `spawn(…, "frame", …)` |
+| `GS`, `YS` (restraint lock) | `applyBand`, `clampjawAct` (capture.ts) |
+| `IS` (enemy phase end) | after the enemy turns in `endTurn` (engine.ts) |
+| `KS`, `b0`, `yT`, `vT` (post-fight recovery) | `gatherCustody` and the custody screen (story.ts) |
+| `a0` (Memory Tap), FOAM | the `MEMTAP` and `FOAM` cards (cards.ts) |
+| `mS`, `QS`, `Ft` (custody strain, pod upkeep, release) | `pilotsRoomStart`, `podUpkeep`, `loseCaptive` / `dropCaptiveRecord` |
+| `UT` (enemy death salvage) | `salvageGear` (gear.ts) |
+| `Wv`, `US` (can be clamped) | `restrainable`, `canApprehend`, `whyNotRestrainable` |
+| `Kt` (faults) | `FRAME_FAULTS` |
+| `xS` (end of combat) | `endFight` |
+
+### In a fight
+
+- **Scram fuse:** when a heavy mech, a stalker, a guardian or the Kilnheart is SECURED, it arms a 2-turn fuse. At the end of each enemy phase the fuse burns down; at 0 the frame blows its core for 3 to every unit within one column, in both lanes, then dies. Memory Tap on it (which also marks it scrubbed), Maintenance Foam on it, an active Builder Drone within one column at the start of your turn, or the new **Defuse Scram** command (1 Energy; needs a Technician in the crew or tech Skill 6+) each pull the fuse, and once pulled it never re-arms. The tile shows a red **SCRAM n** tag.
+- **Heavy Tow Clamps** (rig upgrade): heavy mechs can be grappled or banded at 3 HP or less, or while disabled. Without the clamps the tile still says "too heavy for field restraints".
+- **Hardpoints on your frames** (frames and CASKET-13, up to 2):
+
+| Module | From | Bolt | On your frame |
+| --- | --- | --- | --- |
+| Add-On Missile Pod | any mech that rolls equipment, stalkers | 2 Scrap | 2 damage to a random enemy at the start of your turn, then 2 turns' wait. A frame needs a pilot aboard. |
+| Extended Magazine | gun-carrying mechs | 1 | +1 on the frame's first attack each fight |
+| Laser Sight | gun-carrying mechs | 1 | +10% frame accuracy |
+| Reactive Weld Plate | Shield Mech, Recovery Predator (new) | 2 | +1 armor. On an enemy it is +1 armor too. |
+| Thermal Baffle | Kilnheart (new; always fitted) | 2 | Immune to Burn. On CASKET-13: no heat from deploying. |
+
+- A hit of 3+ on a frame with hardpoints has a 20% chance to knock one loose: it goes to the stash marked loose and re-welds for 1 Scrap.
+- **Salvage:** a module that survives its wreck's salvage roll now goes to the workshop stash instead of melting into 2 Scrap. Laser Sights still become the pilots' Stabilized Targeting item, as before.
+
+### After a fight: custody
+
+A restrained mech that was built to be flown (anything with a cockpit chassis: Light, Level 2, Powered Armor, Scout, Gunner, Shield, Mortar, the R-8 frames, and the Hunter, Recon and Predator stalkers) now has three choices on the custody screen:
+
+- **Tow it intact:** it joins your line as a frame of its chassis class, with the enemy's own max HP and damage, its current HP, its part damage as faults (sensors → faulty sensors, weapon → damaged weapon, actuator → unstable movement), and its surviving modules already bolted on. Costs 1 Energy, free with a Recovery or Technician in the crew. Needs an open column. An unscrubbed R-8 chassis pings its section on the way out (+1 Threat, +1 pressure, they know where you are) unless you carry a Local Signal Isolator. A guardian or stalker frame keeps a live transponder core: a Recovery Predator starts hunting 2 rooms out, homing on it.
+- **Precision Strip:** chassis Scrap (3/4/5 by class), every intact module to the stash, and twice the usual chance of a Cockpit Part. A Laser Sight on damaged sensors, a magazine on a damaged weapon and a missile pod on a damaged actuator are ruined.
+- **Field Dismantle:** the old Dismantle, unchanged.
+
+Drones, Zombie Mechs, Dead Frames, the Nightmare Stalker, the Relay and the Prisoner keep the old choices.
+
+### Tech Stop: Workshop & Refit Bay
+
+One button opens it (it folds away so the Tech Stop stays short on a phone). Inside:
+
+- **Stash:** every loose module and its bolt cost.
+- **For each of your frames:** bolt on or re-weld a module; unbolt one (free); **Overhaul** a fault for good (3 Scrap and 1 Cockpit Part, 2 Scrap if the frame's pilot is a Technician or carries a Repair Toolkit); **Jury-rig** a fault off for the next fight (free, once per Tech Stop, needs a Technician or tech Skill 6+; without a Technician and below Skill 8 it has a 25% chance to add a reactor fault); **Cannibalize** another frame (1 Scrap: the donor is taken apart, its pilot unassigned first and its modules stashed; this frame loses every fault and gains 3 HP); **Scrap the transponder core** of a towed guardian or stalker (2 Scrap; its Predator loses the signal).
+- **One capture-rig upgrade on offer** per Tech Stop, from the ones you do not own: Heavy Tow Clamps (3), Faraday Pod Liner (2: pod captives cannot ping their section, +15% clean Memory Tap reads on pod captives), Cryo-Sedation Manifold (3: pod captives build escape strain at half the rate, the Pod draws no Energy, and anyone let out of the Pod needs a room of rest).
+
+Saves move to version 11 (key `mechanica-descent-v11`); a v1.2 save loads with an empty stash and no upgrades. The header shows v1.3.
+
+### Readings I had to choose
+
+- **No separate captured-frames list.** The brief collects restrained mechs into `state.capturedFrames` and puts the choices on the recovery screen, with leftovers auto-dismantled on leaving. Here, restrained mechs already go to the custody screen, one at a time, and every item there needs a choice. So Tow, Strip and Dismantle are custody choices, and there are never leftovers.
+- **Tow Energy is taken from the next fight's first turn.** Energy refills when a fight ends, so 1 Energy spent on the custody screen would cost nothing. The log says when it is paid.
+- **Which mechs can be towed:** only those with a cockpit chassis in the game's own table (the same table that decides what an escape pod's pilot flew).
+- **A towed frame's armor** is the enemy's base armor. A Reactive Weld Plate it carried is mounted as a hardpoint, not counted twice.
+- **The missile pod always hits** (the brief gives no roll), never targets restrained enemies or capsules, and fires first on turn 1. **The Extended Magazine** resets per fight: the brief's hook list said "reset each turn", which contradicts "first attack each fight".
+- **Laser Sight and Coolant Fog:** the brief says the sight ignores the fog's range penalty, but in this build the fog only affects enemy fire, so there is nothing for it to ignore.
+- **The scram blast** hits everything within one column in both lanes, your units included. A fuse only burns while another hostile is still fighting: if the restrained machine is the last enemy, the fight ends and it goes straight to custody.
+- **The Kilnheart always carries a Thermal Baffle,** because it is an R-8 frame with no random equipment roll. Without that, nothing could ever drop the baffle.
+- **Overhaul can remove a reactor fault.** Ordinary repairs need Skill 8 for that; here the Cockpit Part is the price.
+- **TENTATIVE, not in the brief:** scrapping a live core costs 2 Scrap (`coreScrapCost`). The brief has the button but no price, and a free one would cancel every retrieval Predator, since a Tech Stop always comes before it arrives. A Predator that loses the signal is simply gone: no Threat reduction, unlike a defeated stalker.
+
+### Open question
+
+- As written, **Precision Strip always beats Field Dismantle**: both are free and immediate, and Strip pays 1 more Scrap plus modules and a better Cockpit Part chance. Dismantle needs a reason to exist (Strip could cost a turn of Energy, or Dismantle could pay out on the spot while Strip pays at the Tech Stop), or it can go.
+
+### Balance
+
+`npm run sim`, same bot. The bot now strips instead of dismantling. The bold bot tows, bolts stash modules and scraps live cores.
+
+| Bot | v1.3 | v1.2 |
+| --- | --- | --- |
+| Careful, Lootbox / Mine / Robobuddy: first Decon | 62% / 66% / 69% | 62% / 67% / 68% |
+| Passive | 44% | 44% |
+| Greedy | 65% | 65% |
+| Careful, clean after 2 legs | 29% | 31% |
+| Greedy, clean after 3 legs | 16% | 17% |
+
+All within the sim's noise. Capture is rare in the bot's play, so the loop barely moves these numbers. 300 bold-bot runs with every rig upgrade fitted and extra Clampjaws and Lockbands in the deck towed 6 mechs, bolted 4 modules, and saw 2 scram blasts and 1 transponder ping, with no errors or broken invariants.
+
+### Checked
+
+- 464 tests pass (34 new in `v13.test.ts`, one or more for every item on the brief's verification checklist). A fight with an armed fuse and a towed frame with hardpoints, the custody screen, and the Tech Stop workshop were screenshotted at 390 × 844 from the built game.
 
 ## What v1.2 adds
 
@@ -805,3 +897,12 @@ Answered in the conversation with a list of seven, not stored here.
 > 1-3, 5,7
 
 The numbers refer to that list: 1 the blank box on the route screen, 2 the press shown on the board, 3 a shorter spawn log, 5 enemy tile identity, 7 deeper legs harder again. Item 4 (more card art) needs Anthony's drawings; item 6 (shift-destination hints) was not picked.
+
+**Prompt 18 (2026-11-30)**, with two attached files (uploaded as `d4bf3d21-attachment.txt` and `cf172fb7-attachment.txt`)
+
+> Gemini implementation brief for capture and workshop
+
+Read as: build the attached brief as v1.3, on top of v1.2 (still an open pull request), fitting its helper names to this build's source.
+
+- `docs/briefs/08-capture-and-workshop-refit-loop.txt`
+- `docs/briefs/08b-capture-and-workshop-drop-in-modules.txt`

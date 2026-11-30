@@ -3,7 +3,7 @@ import { newLevelState, type LevelState } from "./levels";
 import type { CustodyItem } from "./capture";
 import { RULES, type CardId, type ChoiceId, type Phase, type Side, type UnitKind } from "./data";
 
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 
 export interface Leech {
   cardUid?: string; // absent for temporary leeches
@@ -146,6 +146,24 @@ export interface Unit {
   occupant?: "unresolved" | "empty";
   reserved?: string; // the pilot id an anonymous pod's occupant will get, if anyone is inside
   stalkerId?: string;
+  /** v1.3: a restrained high-value frame counting down to blowing its own core. */
+  scramFuse?: number;
+  scramDefused?: boolean;
+  /** v1.3: its cockpit records were read by a Memory Tap: no transponder left to ping. */
+  scrubbed?: boolean;
+  /** v1.3 friendly frames: bolted-on salvaged enemy modules. */
+  hardpoints?: string[];
+  /** v1.3: one fault switched off for the next fight. */
+  juryRigged?: string;
+  /** v1.3: towed from a guardian or stalker: something will come looking for its core. */
+  retrievalTag?: boolean;
+  /** v1.3: armor before hardpoints. */
+  baseArmor?: number;
+  /** v1.3: the enemy it was towed from. */
+  towedFrom?: UnitKind;
+  /** v1.3: a bolted missile pod's cooldown, and whether the extended magazine's first shot is spent. */
+  podCd?: number;
+  extmagUsed?: boolean;
   // frame
   chassis?: string;
   faults?: string[];
@@ -258,7 +276,7 @@ export interface Team {
 
 export interface EnemyGear {
   uid: string;
-  id: "missilepod" | "extmag" | "laser";
+  id: "missilepod" | "extmag" | "laser" | "reactiveplate" | "thermalbaffle";
   seen: boolean; // identified by Observation before it acted
   revealed: boolean; // identified, either way
   checked: boolean; // the encounter-start Observation roll has been made
@@ -308,6 +326,8 @@ export interface Stalker {
   misses: number; // times the player picked the other door
   reduction?: number;
   aftermath: boolean;
+  /** v1.3: a Recovery Predator sent after a towed frame's core. Cleared when the core is scrapped. */
+  homing?: string;
 }
 
 export interface Wreck {
@@ -423,6 +443,16 @@ export interface GameState {
   nm: NmState;
   /** v1.0: dungeon levels: guardian, hazard and rewards. */
   lvl: LevelState;
+  /** v1.3: salvaged enemy modules waiting in the workshop. A loose one needs a re-weld. */
+  frameGear: { uid: string; id: EnemyGear["id"]; damaged?: boolean }[];
+  /** v1.3: capture hardware bought at Tech Stops. */
+  rigUpgrades: string[];
+  /** v1.3: the one rig upgrade on offer at this Tech Stop. */
+  rigOffer: string | null;
+  /** v1.3: the room whose Tech Stop has used its jury-rig. */
+  juryRigRoom: number;
+  /** v1.3: Energy owed by towing, taken from the next fight's first turn. */
+  towDebt: number;
   /** Pilots alive inside wedged wrecks, waiting for someone to cut them out. */
   pinned: { pilot: string; role: UnitKind }[];
   /** Restrained enemies to deal with now that the fight is over. */
@@ -506,9 +536,11 @@ export type Action =
   | { type: "scan" }
   | { type: "dismiss" }
   | { type: "nm"; op: "vent" | "abandon" | "reorient" | "purge" }
+  | { type: "workshop"; op: WorkshopOp; frame?: string; gear?: string; fault?: string; donor?: string; slot?: number; upgrade?: string }
   | { type: "nextRoom" }
   | { type: "qa"; cmd: string; n?: number; s?: string };
 
+export type WorkshopOp = "bolt" | "unbolt" | "overhaul" | "cannibalize" | "juryrig" | "rig" | "core";
 export type PilotOp = "equip" | "unequip" | "unlock" | "stat" | "assign" | "talk" | "treat" | "agree" | "recruit" | "tighten";
 
 export function newTeam(): Team {
@@ -598,6 +630,11 @@ export function createGame(seed = 1): GameState {
     scanned: false,
     nm: newNm(),
     lvl: newLevelState(),
+    frameGear: [],
+    rigUpgrades: [],
+    rigOffer: null,
+    juryRigRoom: -1,
+    towDebt: 0,
     pinned: [],
     custody: [],
     tap: null,

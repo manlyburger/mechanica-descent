@@ -1,0 +1,113 @@
+Mechanica Descent v1.3 — Implementation Brief: Capture & Workshop Refit Loop
+This specification defines the v1.3 feature update for Mechanica Descent, connecting field capture mechanics (Clampjaw Drone, Industrial Lockbands, Cockpit Wedge, Mobile Containment Pod, Memory Tap) directly to persistent friendly mech progression, salvaged enemy add-ons, and Tech Stop workshop refits.
+1. Constants & Run State Schema
+A. New Tuning Constants (g & B)
+Add the following keys to g and B so all costs, timers, and probabilities remain centralized:
+ * g.scramFuse: 2 (turns before a restrained heavy/boss/stalker frame self-destructs).
+ * g.scramBlast: 3 (damage dealt to adjacent units on scram detonation).
+ * g.towEnergy: 1 (Energy cost to tow an intact captured frame post-combat; 0 if crew has an active Recovery or Technician pilot).
+ * g.hardpointMax: 2 (maximum salvaged enemy add-ons bolted onto a single friendly frame).
+ * g.overhaulScrap: 3 (Scrap cost to permanently remove one frame fault).
+ * g.overhaulParts: 1 (Cockpit Parts cost to permanently remove one frame fault).
+ * g.cannibalizeScrap: 1 (Scrap cost to sacrifice a donor frame to wipe faults and heal 3 HP on another frame).
+ * g.juryRigSkill: 6 (minimum crew Skill required for a free temporary fault suppression if no Technician is present).
+ * g.juryRigBackfire: 0.25 (chance a failed jury-rig adds a reactor fault).
+ * g.heavyClampHp: 3 (HP threshold at which Heavy Tow Clamps allow Clampjaw to grapple heavy mechs).
+ * g.faradayTapBonus: 0.15 (bonus clean-read probability on Memory Tap when Faraday Pod Liner is installed).
+ * B.precisionPartMult: 2 (multiplier to B.partDrop when using Precision Strip in post-combat recovery).
+B. Run State & Unit Fields
+Initialize these fields on new runs and default them safely when loading older states:
+ * state.frameGear: Array<{ uid: string, id: string }> (default []) — Uninstalled enemy add-on modules recovered from combat or Precision Strip.
+ * state.capturedFrames: Array<CapturedFrame> (default []) — Restrained enemy mechs carried out of combat into the post-fight recovery screen.
+ * state.rigUpgrades: Array<string> (default []) — Persistent capture/containment hardware bought at Tech Stops ("heavyclamps", "faradaypod", "cryopod").
+ * Enemy Unit Fields:
+   * unit.scramFuse?: number — Active countdown when a high-value frame is restrained.
+   * unit.scrubbed?: boolean — Set true when Memory Tap is used on the unit during combat.
+ * Friendly Frame Fields (If / casket):
+   * unit.hardpoints: string[] (default []) — Installed add-on IDs (max g.hardpointMax).
+   * unit.juryRigged?: string — Fault ID temporarily suppressed for the current room.
+   * unit.retrievalTag?: boolean — true if captured intact from a Stalker or Floor Guardian.
+2. Combat Phase: Active Capture Countermeasures
+High-tier frames actively resist intact capture once restrained so players must support their Clampjaw with utility cards or crew skills.
+A. Reactor Scram Fuse
+ * Trigger: When any enemy unit with wv(unit.kind, "heavy_machine"), unit.stalkerId, unit.elite, or unit.kind === "kilnheart" transitions to unit.cap?.state === "secured" (via GS or YS), set unit.scramFuse = g.scramFuse and log a warning ("SCRAM FUSE ARMED: <Unit> reactor overload in 2 turns.").
+ * Tick & Detonation: At the end of the enemy phase (inside IS or immediately after enemy actions), if unit.cap?.state === "secured" and unit.scramFuse !== undefined:
+   * Decrement unit.scramFuse -= 1.
+   * If unit.scramFuse <= 0, destroy the unit (unit.hp = 0), deal g.scramBlast damage to units in adjacent columns (Math.abs(u.slot - unit.slot) <= 1), and resolve any trapped pilot using xT.
+ * Counter-Plays (Clear unit.scramFuse = undefined):
+   * MEMTAP (a0): Running Memory Tap on a scramming unit immediately overwrites the scram routine and sets unit.scrubbed = true.
+   * FOAM: Applying Maintenance Foam to a restrained enemy freezes and clears unit.scramFuse.
+   * Adjacent Builder Drone: At the start of the friendly turn, any active builder in Math.abs(b.slot - unit.slot) <= 1 automatically pulls the fuse.
+   * Crew Technician / Skill 6+: If an active crew pilot has spec === "Technician" or Ca(state, pilot, "tech") >= 6, expose a "Defuse Scram (1 Energy)" action on the unit's inspection sheet.
+B. R-8 Transponder Beacon
+ * When towing an intact R-8 section frame (ue(frame, "team")) out of combat without frame.scrubbed === true and without an uninstalled or equipped isolator (Local Signal Isolator), increment state.team.pressure += 1, state.threat += 1, and set state.team.knowsPlayer = true.
+C. Hardware Retrieval Hunt
+ * When towing an intact frame with isStalker || isGuardian (retrievalTag = true), immediately spawn a Recovery Predator via D0(state, "predator") at distance: 2 (if Ra(state).length < g.stalkerMax).
+ * Dismantling or cannibalizing a retrievalTag frame at a Tech Stop clears the tag ("Transponder core scrapped. The Recovery Predator loses the signal.").
+3. Post-Combat Capture & Recovery Loop (KS, b0, yT)
+A. Collecting Restrained Mechs in KS(state)
+In KS(state) (after resolving R-8 pilot ejection/wedge checks for restrained enemy mechs):
+ * For each restrained enemy mech (yt(u) && u.kind !== "capsule"), push a record into state.capturedFrames:
+   {
+  id: u.uid,
+  kind: u.kind,
+  chassis: tT(u.kind), // "light" | "medium" | "heavy"
+  hp: Math.max(1, u.hp),
+  maxHp: u.maxHp,
+  armor: u.armor ?? 0,
+  atk: u.atk,
+  partsDown: [...(u.partsDown ?? [])],
+  gear: (u.gear ?? []).map(g => g.id),
+  isTeam: ue(u, "team"),
+  scrubbed: !!u.scrubbed,
+  isStalker: !!u.stalkerId,
+  isGuardian: !!u.elite
+}
+
+ * Update pT(state) so state.capturedFrames.length > 0 triggers the post-fight recovery event (gT(state)).
+ * In vT(state) (when leaving recovery), convert any remaining unhandled state.capturedFrames into standard chassis Scrap (i0(frame)) and clear state.capturedFrames = [].
+B. Recovery Options in b0(state) & yT(state, id)
+For each entry f in state.capturedFrames, render three options in b0(state) (when no escape pod is currently open via v0(state)):
+| Option ID | Label | Cost & Gate | Effect in yT(state, id) |
+|---|---|---|---|
+| tow:${f.id} | Tow Intact ${U(f.kind)} | 1 Energy (0 with active Recovery/Technician); requires sn(state) >= 0 | Spawns friendly frame via If with hp = f.hp, maxHp = f.maxHp, armor = f.armor, atk = f.atk. Maps f.partsDown to faults (sensors→"sensors", weapon→"weapon", actuator→"movement"), 0 random faults. Mounts intact f.gear into hardpoints (up to 2). Applies R-8 beacon / retrievalTag rules. |
+| pstrip:${f.id} | Precision Strip ${U(f.kind)} | Free | Grants B.frameSalvage[f.chassis] Scrap (3/4/5). Extracts intact f.gear (skipping laser if sensors down; skipping extmag if weapon down; skipping missilepod if actuator down) into state.frameGear. Rolls vc at B.partDrop * B.precisionPartMult for a Cockpit Part. |
+| dismantle:${f.id} | Field Dismantle ${U(f.kind)} | Free | Grants i0(f) Scrap immediately (2 small, 3 medium, 4 R-8). |
+C. Enemy Gear Drop Update (UT)
+Update UT(state, unit) so when an enemy mech carrying unit.gear is destroyed in combat, each surviving gear item has a g.gearSalvage (30%) chance to drop directly into state.frameGear as { uid: po(state, "fg"), id: item.id } instead of converting into +2 Scrap.
+4. Frame Hardpoints & Salvaged Add-On Gear
+Expand the la gear dictionary with two new salvageable enemy modules and allow all 5 to be bolted onto friendly frames (frame and casket):
+| Gear ID | Name | Source Enemies | Install Cost | Friendly Frame Effect |
+|---|---|---|---|---|
+| missilepod | Add-On Missile Pod | lvl2, gunner, Stalkers | 2 Scrap | Fires a 2-damage shoulder missile at a random enemy every 3 turns (reuse LT cooldown logic on friendly turn start). |
+| extmag | Extended Magazine | gunner, mortar | 1 Scrap | Pilot's first frame attack each fight deals +1 damage. |
+| laser | Laser Sight | scout, tracker | 1 Scrap | +10% frame accuracy (Ov) and ignores Coolant Fog range penalty (gE). |
+| reactiveplate | Reactive Weld Plate | shieldmech, predator | 2 Scrap | +1 Armor on the frame (stacks with heavy frame base armor). |
+| thermalbaffle | Thermal Baffle | kilnheart | 2 Scrap | Frame is immune to Burn; if installed on CASKET-13, reduces per-fight heat gain by 1. |
+ * Part-Damage Protection: If a friendly frame with installed hardpoints takes 3+ damage in a single hit, a 20% check can knock an installed hardpoint loose (damaged back to state.frameGear for 1 Scrap re-weld at a Tech Stop).
+5. Tech Stop Workshop & Rig Upgrades (tech Phase)
+Add a Workshop & Refit Bay section to the tech phase screen alongside existing shop/repair/card actions:
+A. Frame Refit Actions (Per Friendly Frame on Line)
+ * Bolt Add-On (1–2 Scrap): Select an item from state.frameGear to install into an open hardpoint (frame.hardpoints.length < g.hardpointMax). Players can also Unmount an installed hardpoint for free back into state.frameGear.
+ * Full Fault Overhaul (3 Scrap + 1 Cockpit Part): Permanently removes one selected fault from frame.faults (Technician pilot or Toolkit reduces Scrap cost by 1, minimum 1 Scrap).
+ * Donor Cannibalization (1 Scrap + 1 spare friendly frame): Available when the player owns 2+ friendly frames. Destroys the selected donor frame, wipes all faults on the target frame, and heals the target frame for 3 HP (capped at maxHp).
+ * Field Jury-Rig (0 Scrap, once per Tech Stop): Requires an active crew Technician or crew Skill >= 6. Suppresses one fault (frame.juryRigged = faultId) for the next combat room. If attempted without a Technician and Skill < 8, 25% chance to add a reactor fault.
+ * Clear Jury-Rig on Transition: At room transition (xS or route start), reset frame.juryRigged = undefined so suppressed faults return unless overhauled.
+B. Capture Rig Upgrades (state.rigUpgrades)
+Each Tech Stop rolls 1 unowned upgrade from the pool below (2–3 Scrap, persistent for the run):
+ * heavyclamps — Heavy Tow Clamps (3 Scrap): Modifies Wv(unit) and US(unit) so Clampjaw Drones can grapple heavy mechs when unit.hp <= g.heavyClampHp || Tc(unit) (stunned > 0 || foam || sealed > 0).
+ * faradaypod — Faraday Pod Liner (2 Scrap): Suppresses B.beaconPing in mS for any captive held inside a pod, and adds +g.faradayTapBonus (+15%) clean-read probability when a0 (MEMTAP) reads a captive in a pod.
+ * cryopod — Cryo-Sedation Manifold (3 Scrap): Halves per-room strain accumulation in mS for captives inside a pod, removes the 1 Energy upkeep drain in QS, and sets pilot.rest = 1 when the captive is released or transferred out of the pod.
+6. UI / UX & Verification Checklist
+A. Interface Updates
+ * Title & Version Badge: Update <title> and top header badge to Mechanica Descent v1.3.
+ * Enemy Token (scramFuse): Render a high-contrast SCRAM ${u.scramFuse} tag on restrained enemy tokens with an active scram fuse, plus a "Defuse Scram" button in the unit inspection sheet when eligible.
+ * Friendly Frame Token & Sheet: Display installed hardpoints badges and suppressed (JURY-RIGGED) vs. active faults in the unit sheet.
+ * Tech Stop Workshop Panel: Group Captured Gear Stash (state.frameGear), Frame Refit Cards, and Capture Rig Upgrade cleanly inside the existing tech panel layout using .panel, .btn.mini, and .gear classes.
+B. QA & Edge-Case Verification
+ * [ ] Restraining a heavy enemy fails with "too heavy for field restraints" before heavyclamps is purchased, and succeeds at <= 3 HP or stunned/foamed once heavyclamps is owned.
+ * [ ] Restraining a lvl2, Stalker, Floor Guardian, or kilnheart arms scramFuse = 2; MEMTAP, FOAM, an adjacent builder, or a Technician defuses it; letting it reach 0 detonates for 3 splash damage and destroys the chassis.
+ * [ ] Towing an intact frame when all 6 friendly columns are occupied disables the Tow button with "No open column on your line" while keeping Precision Strip and Field Dismantle enabled.
+ * [ ] Precision Strip extracts only intact gear (if sensors took part damage, Laser Sight is ruined and not added to state.frameGear).
+ * [ ] Donor Cannibalization unassigns any pilot seated in the donor frame (Qt(state, pilot)) before removing the donor unit so no orphaned pilot.assignment remains.
+ * [ ] Loading a v1.2 save or starting a new run initializes frameGear, capturedFrames, and rigUpgrades without runtime errors.

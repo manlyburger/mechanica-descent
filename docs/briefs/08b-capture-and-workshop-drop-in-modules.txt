@@ -1,0 +1,450 @@
+7. Drop-In Engine Modules (v1.3 Reference Implementation)
+These modules map directly onto v1.2's existing helpers (g, B, la, If, GS, YS, IS, KS, a0, UT, mS, QS, xS, b0, yT, vT) so they can be wired into the build without restructuring the combat or room loops.
+A. Constants, Gear Definitions & State Hydration
+// Append to g
+Object.assign(g, {
+  scramFuse: 2,
+  scramBlast: 3,
+  towEnergy: 1,
+  hardpointMax: 2,
+  overhaulScrap: 3,
+  overhaulParts: 1,
+  cannibalizeScrap: 1,
+  juryRigSkill: 6,
+  juryRigBackfire: 0.25,
+  heavyClampHp: 3,
+  faradayTapBonus: 0.15,
+  hardpointKnockMinDmg: 3,
+  hardpointKnockChance: 0.2
+});
+
+// Append to B
+B.precisionPartMult = 2;
+
+// Expand enemy & salvageable add-on gear dictionary (la)
+la.reactiveplate = {
+  name: "Reactive Weld Plate",
+  text: "+1 Armor on the chassis.",
+  conceal: 0,
+  weight: 1,
+  boltCost: 2
+};
+la.thermalbaffle = {
+  name: "Thermal Baffle",
+  text: "Immune to Burn. Reduces CASKET-13 heat buildup by 1.",
+  conceal: 0.05,
+  weight: 1,
+  boltCost: 2
+};
+la.missilepod.boltCost = 2;
+la.extmag.boltCost = 1;
+la.laser.boltCost = 1;
+
+// Safe state initializer (call on new run and on save load)
+function hydrateV13State(state) {
+  state.frameGear ??= [];       // [{ uid, id, damaged?: boolean }]
+  state.capturedFrames ??= [];  // [{ id, kind, chassis, hp, maxHp, armor, atk, partsDown, gear, isTeam, scrubbed, isStalker, isGuardian }]
+  state.rigUpgrades ??= [];     // ["heavyclamps" | "faradaypod" | "cryopod"]
+  for (const u of state.units ?? []) {
+    if (u.kind === "frame" || u.kind === "casket") {
+      u.hardpoints ??= [];
+    }
+  }
+  return state;
+}
+
+B. Heavy Tow Clamps & Scram Countermeasures
+function hasRigUpgrade(state, id) {
+  return !!state?.rigUpgrades?.includes(id);
+}
+
+// Replaces v1.2 Wv(u) and US(u) to support Heavy Tow Clamps
+function canClampUnit(state, u) {
+  if (u.side !== "enemy" || !ue(u, "mechanical")) return false;
+  const size = sc(u);
+  if (size === "small" || size === "medium") return true;
+  if (size === "heavy" && hasRigUpgrade(state, "heavyclamps")) {
+    return u.hp <= g.heavyClampHp || Tc(u);
+  }
+  return false;
+}
+
+function clampBlockReason(state, u) {
+  if (u.side !== "enemy") return "not an enemy";
+  if (!ue(u, "mechanical")) return "not a machine";
+  if (sc(u) === "heavy") {
+    if (!hasRigUpgrade(state, "heavyclamps")) return "too heavy for field restraints";
+    if (u.hp > g.heavyClampHp && !Tc(u)) {
+      return `Heavy Tow Clamps need ${g.heavyClampHp} HP or less, or disabled`;
+    }
+  }
+  return null;
+}
+
+// Call inside GS and YS whenever u.cap.state becomes "secured"
+function armScramIfEligible(state, u) {
+  if (u.cap?.state !== "secured" || u.scramDefused || u.scramFuse !== undefined) return;
+  const highValue =
+    wv(u.kind, "heavy_machine") ||
+    !!u.stalkerId ||
+    !!u.elite ||
+    u.kind === "kilnheart";
+  if (!highValue) return;
+  u.scramFuse = g.scramFuse;
+  p(state, `SCRAM FUSE ARMED: ${u.elite ?? U(u.kind)} reactor overload in ${u.scramFuse} turns.`);
+}
+
+function defuseScram(state, u, method) {
+  if (u.scramFuse === undefined) return false;
+  u.scramFuse = undefined;
+  u.scramDefused = true;
+  p(state, `SCRAM DEFUSED (${method}): ${u.elite ?? U(u.kind)} reactor stabilized.`);
+  return true;
+}
+
+// Call at end of enemy phase for restrained units with active scramFuse
+function tickEnemyScram(state, u) {
+  if (u.cap?.state !== "secured" || u.scramFuse === undefined) return false;
+  u.scramFuse -= 1;
+  if (u.scramFuse > 0) {
+    p(state, `${u.elite ?? U(u.kind)} scram fuse: ${u.scramFuse} turn remaining.`);
+    return false;
+  }
+  p(state, `REACTOR SCRAM DETONATION: ${u.elite ?? U(u.kind)} blows its core rather than be taken.`);
+  const blastTargets = Q(state).filter(
+    other => other.uid !== u.uid && Math.abs(other.slot - u.slot) <= 1
+  );
+  for (const target of blastTargets) {
+    W(state, target, g.scramBlast, "Scram detonation", { noLeech: true });
+  }
+  u.hp = 0;
+  xT(state, u);
+  TT(state, u);
+  return true;
+}
+
+C. Post-Combat Capture Collection & Recovery Handlers (KS, b0, yT, vT)
+const PART_TO_FAULT = {
+  sensors: "sensors",
+  weapon: "weapon",
+  actuator: "movement"
+};
+
+function hasFreeTowSpecialist(state) {
+  return state.roster.some(
+    r =>
+      r.custody === "ally" &&
+      r.hp > 0 &&
+      r.away <= 0 &&
+      (r.spec === "Recovery" || r.spec === "Technician")
+  );
+}
+
+function towEnergyCost(state) {
+  return hasFreeTowSpecialist(state) ? 0 : g.towEnergy;
+}
+
+function recalcFrameStats(frame) {
+  const baseArmor = frame.kind === "casket" ? 0 : (B.frameStats[frame.chassis]?.[2] ?? 0);
+  const plateBonus = (frame.hardpoints ?? []).filter(id => id === "reactiveplate").length;
+  frame.armor = baseArmor + plateBonus;
+}
+
+// Call during KS(state) when resolving restrained enemy mechs
+function collectCapturedFrames(state) {
+  for (const u of Q(state, "enemy").filter(yt)) {
+    if (u.kind === "capsule" || u.hp <= 0) continue;
+    state.capturedFrames.push({
+      id: u.uid,
+      kind: u.kind,
+      chassis: tT(u.kind),
+      hp: Math.max(1, u.hp),
+      maxHp: u.maxHp,
+      armor: u.armor ?? 0,
+      atk: u.atk,
+      partsDown: [...(u.partsDown ?? [])],
+      gear: (u.gear ?? []).map(item => item.id),
+      isTeam: ue(u, "team"),
+      scrubbed: !!u.scrubbed,
+      isStalker: !!u.stalkerId,
+      isGuardian: !!u.elite
+    });
+  }
+}
+
+// Add to b0(state) when !v0(state)
+function appendCapturedFrameOptions(state, lines, options) {
+  if (!state.capturedFrames?.length) return;
+  lines.push(
+    `• ${state.capturedFrames.length} restrained enemy frame${state.capturedFrames.length > 1 ? "s" : ""} ready for recovery.`
+  );
+  const towCost = towEnergyCost(state);
+  const openCol = sn(state);
+
+  for (const f of state.capturedFrames) {
+    const faults = f.partsDown.map(pd => PART_TO_FAULT[pd]).filter(Boolean);
+    const intactGear = f.gear.filter(gid => {
+      if (gid === "laser" && f.partsDown.includes("sensors")) return false;
+      if (gid === "extmag" && f.partsDown.includes("weapon")) return false;
+      if (gid === "missilepod" && f.partsDown.includes("actuator")) return false;
+      return true;
+    });
+
+    const towBlock =
+      openCol < 0
+        ? "No open column on your line."
+        : !Da(state, towCost, true)
+          ? `Needs ${towCost} Energy.`
+          : null;
+
+    options.push(
+      Mi(
+        `tow:${f.id}`,
+        `Tow intact ${U(f.kind)} (${f.chassis}, ${f.hp}/${f.maxHp} HP)`,
+        towBlock ??
+          `${towCost === 0 ? "Free (specialist)" : `${towCost} Energy`} · ${
+            faults.length ? `Faults: ${faults.map(id => Kt[id].name).join(", ")}` : "0 faults"
+          }${intactGear.length ? ` · Hardpoints: ${intactGear.map(id => la[id].name).join(", ")}` : ""}${
+            f.isTeam && !f.scrubbed ? " · Unscrubbed R-8 transponder (+1 Threat/Pressure)" : ""
+          }`,
+        !towBlock
+      )
+    );
+
+    const stripScrap = B.frameSalvage[f.chassis] ?? 3;
+    options.push(
+      Mi(
+        `pstrip:${f.id}`,
+        `Precision Strip ${U(f.kind)}`,
+        `+${stripScrap} Scrap${
+          intactGear.length ? ` + ${intactGear.map(id => la[id].name).join(", ")}` : ""
+        } · ${Math.round(B.partDrop * B.precisionPartMult * 100)}% Cockpit Part.`
+      )
+    );
+
+    options.push(
+      Mi(
+        `dismantle:${f.id}`,
+        `Field Dismantle ${U(f.kind)}`,
+        `+${i0(f)} Scrap immediately.`
+      )
+    );
+  }
+}
+
+// Handle tow:, pstrip:, and dismantle: inside yT(state, actionId)
+function handleCapturedFrameAction(state, actionId) {
+  const [verb, fid] = actionId.split(":");
+  if (!["tow", "pstrip", "dismantle"].includes(verb)) return false;
+  const f = state.capturedFrames.find(item => item.id === fid);
+  if (!f) return false;
+
+  state.capturedFrames = state.capturedFrames.filter(item => item.id !== fid);
+
+  if (verb === "dismantle") {
+    J(state, i0(f), `Field dismantled ${U(f.kind)}`);
+    return true;
+  }
+
+  const intactGear = f.gear.filter(gid => {
+    if (gid === "laser" && f.partsDown.includes("sensors")) return false;
+    if (gid === "extmag" && f.partsDown.includes("weapon")) return false;
+    if (gid === "missilepod" && f.partsDown.includes("actuator")) return false;
+    return true;
+  });
+
+  if (verb === "pstrip") {
+    J(state, B.frameSalvage[f.chassis] ?? 3, `Precision stripped ${U(f.kind)}`);
+    for (const gid of intactGear) {
+      state.frameGear.push({ uid: po(state, "fg"), id: gid });
+      p(state, `Extracted intact ${la[gid].name} to Workshop stash.`);
+    }
+    if (z(state, B.partDrop * B.precisionPartMult)) {
+      state.parts += 1;
+      p(state, `Recovered a usable Cockpit Part (${state.parts}/${B.slot4Parts}).`);
+    }
+    return true;
+  }
+
+  // verb === "tow"
+  const cost = towEnergyCost(state);
+  if (cost > 0) gn(state, cost, true);
+  const faults = [...new Set(f.partsDown.map(pd => PART_TO_FAULT[pd]).filter(Boolean))];
+  const damageDelta = Math.max(0, B.frameStats[f.chassis][0] - f.hp);
+  const spawned = If(state, f.chassis, faults, damageDelta);
+  if (spawned) {
+    spawned.maxHp = f.maxHp;
+    spawned.hp = f.hp;
+    spawned.atk = f.atk;
+    spawned.hardpoints = intactGear.slice(0, g.hardpointMax);
+    spawned.retrievalTag = f.isStalker || f.isGuardian;
+    recalcFrameStats(spawned);
+    qn(
+      state,
+      `Towed intact ${U(f.kind)} onto your line (${spawned.hp}/${spawned.maxHp} HP, ${faults.length} fault${faults.length === 1 ? "" : "s"}).`
+    );
+
+    const hasIsolator =
+      state.items.some(i => i.id === "isolator") ||
+      state.roster.some(r => r.custody === "ally" && Ve(r, "isolator"));
+    if (f.isTeam && !f.scrubbed && !hasIsolator) {
+      state.team.pressure += 1;
+      state.team.knowsPlayer = true;
+      state.threat += 1;
+      qn(state, `R-8 TRANSPONDER PING: the captured chassis is still broadcasting. Threat ${state.threat}.`);
+    }
+    if (spawned.retrievalTag && Ra(state).length < g.stalkerMax) {
+      const hunter = D0(state, "predator");
+      hunter.distance = 2;
+      qn(state, "RETRIEVAL SIGNAL: a Recovery Predator locks onto the captured frame's core.");
+    }
+  }
+  return true;
+}
+
+D. Tech Stop Workshop & Rig Upgrade Actions
+const RIG_UPGRADE_CATALOG = {
+  heavyclamps: {
+    id: "heavyclamps",
+    name: "Heavy Tow Clamps",
+    price: 3,
+    text: `Clampjaw Drones can grapple heavy mechs at ${g.heavyClampHp} HP or less, or while disabled.`
+  },
+  faradaypod: {
+    id: "faradaypod",
+    name: "Faraday Pod Liner",
+    price: 2,
+    text: `Blocks R-8 suit pings from captives inside a Containment Pod and adds +${Math.round(g.faradayTapBonus * 100)}% Memory Tap clean read chance.`
+  },
+  cryopod: {
+    id: "cryopod",
+    name: "Cryo-Sedation Manifold",
+    price: 3,
+    text: "Halves captive strain per room and removes Containment Pod Energy upkeep (released captives need 1 room of rest)."
+  }
+};
+
+function workshopBoltGear(state, frameUid, gearUid) {
+  const frame = state.units.find(u => u.uid === frameUid && (u.kind === "frame" || u.kind === "casket"));
+  const item = state.frameGear.find(i => i.uid === gearUid);
+  if (!frame || !item) return false;
+  frame.hardpoints ??= [];
+  if (frame.hardpoints.length >= g.hardpointMax) return false;
+  const cost = item.damaged ? 1 : (la[item.id]?.boltCost ?? 1);
+  if (state.scrap < cost) return false;
+
+  state.scrap -= cost;
+  state.frameGear = state.frameGear.filter(i => i.uid !== gearUid);
+  frame.hardpoints.push(item.id);
+  recalcFrameStats(frame);
+  p(state, `Workshop: bolted ${la[item.id].name} onto ${U(frame.kind)} (−${cost} Scrap).`);
+  return true;
+}
+
+function workshopUnboltGear(state, frameUid, slotIdx) {
+  const frame = state.units.find(u => u.uid === frameUid && (u.kind === "frame" || u.kind === "casket"));
+  if (!frame || !frame.hardpoints?.[slotIdx]) return false;
+  const [removedId] = frame.hardpoints.splice(slotIdx, 1);
+  state.frameGear.push({ uid: po(state, "fg"), id: removedId });
+  recalcFrameStats(frame);
+  p(state, `Workshop: unmounted ${la[removedId].name} to stash.`);
+  return true;
+}
+
+function workshopOverhaulFault(state, frameUid, faultId) {
+  const frame = state.units.find(u => u.uid === frameUid && u.kind === "frame");
+  if (!frame || !frame.faults?.includes(faultId)) return false;
+  const pilot = ge(state, frame.pilot);
+  const discount = pilot?.spec === "Technician" || (pilot && Ve(pilot, "toolkit")) ? 1 : 0;
+  const scrapCost = Math.max(1, g.overhaulScrap - discount);
+  if (state.scrap < scrapCost || state.parts < g.overhaulParts) return false;
+
+  state.scrap -= scrapCost;
+  state.parts -= g.overhaulParts;
+  frame.faults = frame.faults.filter(f => f !== faultId);
+  if (frame.juryRigged === faultId) frame.juryRigged = undefined;
+  p(state, `Workshop: overhauled ${Kt[faultId].name} on ${frame.chassis} frame (−${scrapCost} Scrap, −1 Cockpit Part).`);
+  return true;
+}
+
+function workshopCannibalize(state, targetUid, donorUid) {
+  if (targetUid === donorUid) return false;
+  const target = state.units.find(u => u.uid === targetUid && u.kind === "frame" && u.side === "friendly");
+  const donor = state.units.find(u => u.uid === donorUid && u.kind === "frame" && u.side === "friendly");
+  if (!target || !donor || state.scrap < g.cannibalizeScrap) return false;
+
+  state.scrap -= g.cannibalizeScrap;
+  const donorPilot = ge(state, donor.pilot);
+  if (donorPilot) Qt(state, donorPilot);
+  for (const gid of donor.hardpoints ?? []) {
+    state.frameGear.push({ uid: po(state, "fg"), id: gid });
+  }
+  state.units = state.units.filter(u => u.uid !== donorUid);
+  target.faults = [];
+  target.juryRigged = undefined;
+  target.hp = Math.min(target.maxHp, target.hp + 3);
+  p(state, `Workshop: cannibalized donor ${donor.chassis} frame — all faults cleared on ${target.chassis} frame (+3 HP).`);
+  return true;
+}
+
+function workshopJuryRig(state, frameUid, faultId) {
+  const frame = state.units.find(u => u.uid === frameUid && u.kind === "frame");
+  if (!frame || !frame.faults?.includes(faultId) || state.juryRigUsedRoom === state.room) return false;
+  const bestSkill = gf(state, "skill").v;
+  const hasTech = state.roster.some(r => r.custody === "ally" && r.hp > 0 && r.away <= 0 && r.spec === "Technician");
+  if (!hasTech && bestSkill < g.juryRigSkill) return false;
+
+  state.juryRigUsedRoom = state.room;
+  frame.juryRigged = faultId;
+  p(state, `Jury-rigged ${Kt[faultId].name} on ${frame.chassis} frame for the next room.`);
+  if (!hasTech && bestSkill < 8 && z(state, g.juryRigBackfire) && !frame.faults.includes("reactor")) {
+    frame.faults.push("reactor");
+    p(state, "Something shorted during the bypass: frame developed a Reactor problem.");
+  }
+  return true;
+}
+
+function workshopBuyRigUpgrade(state, upgradeId) {
+  const upg = RIG_UPGRADE_CATALOG[upgradeId];
+  if (!upg || hasRigUpgrade(state, upgradeId) || state.scrap < upg.price) return false;
+  state.scrap -= upg.price;
+  state.rigUpgrades.push(upgradeId);
+  p(state, `Workshop: installed ${upg.name} (−${upg.price} Scrap).`);
+  return true;
+}
+
+8. Engine Hook Points in v1.2
+Wire the helpers above into these exact functions in v1.2:
+ * GS(e, a) & YS(e, a) (Restraint Lock): Call armScramIfEligible(e, targetUnit) immediately after setting cap.state = "secured".
+ * a0(e, a, l, o) (MEMTAP):
+   * Call defuseScram(e, targetUnit, "Memory Tap") and set targetUnit.scrubbed = true when a targets an enemy unit.
+   * Add +(u.contained && hasRigUpgrade(e, "faradaypod") ? g.faradayTapBonus : 0) to d (clean read threshold).
+ * FOAM Card Effect: When played on a restrained enemy unit, call defuseScram(e, targetUnit, "Maintenance Foam").
+ * Friendly Turn Start:
+   * For each friendly builder not foamed/shutdown, check adjacent enemy columns (Math.abs(b.slot - u.slot) <= 1) and call defuseScram(e, u, "Builder Drone").
+   * For each friendly frame or casket with hardpoints.includes("missilepod"), trigger shoulder missile pod fire (2 damage, 2-turn cooldown).
+   * Reset frame.firstShotUsed = false on friendly frames.
+ * Enemy Phase End (IS(e, a)): Call tickEnemyScram(e, a) for each restrained enemy unit.
+ * Damage Application (W(e, target, dmg, src, opts)):
+   * Block Burn if target.hardpoints?.includes("thermalbaffle").
+   * If target.kind === "frame" and target.hardpoints?.length > 0 and final damage >= g.hardpointKnockMinDmg and z(e, g.hardpointKnockChance), pop one random hardpoint ID into e.frameGear.push({ uid: po(e, "fg"), id, damaged: true }), call recalcFrameStats(target), and log "HARDPOINT DAMAGED: <Name> knocked loose!".
+ * Frame Fault Checks (wS, Ov, AS, gS): Add a helper hasActiveFault(frame, faultId) returning !!frame.faults?.includes(faultId) && frame.juryRigged !== faultId, and replace raw frame.faults?.includes(...) checks so workshopJuryRig suppresses the fault cleanly.
+ * Enemy Death Salvage (UT(e, a)): Push { uid: po(e, "fg"), id: l.id } onto e.frameGear on a successful g.gearSalvage roll instead of converting non-laser gear to +2 Scrap.
+ * Custody & Pod Upkeep (mS, QS, Ft):
+   * In mS(e), halve f (net strain gain) when u?.kind === "pod" && hasRigUpgrade(e, "cryopod"), and skip the beaconPing check when u?.kind === "pod" && hasRigUpgrade(e, "faradaypod").
+   * In QS(e), skip the 1 Energy upkeep drain when hasRigUpgrade(e, "cryopod").
+   * In Ft(e, holderUid, reason, released) and VS(e, clampjaw, pod), if hasRigUpgrade(e, "cryopod") and pilot, set pilot.rest = Math.max(pilot.rest ?? 0, 1).
+ * Recovery & Room Transition (KS, b0, yT, vT, xS):
+   * Call collectCapturedFrames(e) inside KS(e).
+   * Call appendCapturedFrameOptions(e, a, m) inside b0(e).
+   * Route tow:, pstrip:, and dismantle: through handleCapturedFrameAction(e, a) inside yT(e, a).
+   * In vT(e), auto-dismantle any leftover e.capturedFrames for i0(f) Scrap and clear e.capturedFrames = [].
+   * In xS(e) (end of combat), clear frame.juryRigged = undefined on all friendly frames.
+9. Tech Stop UI & Visual Tokens
+ * Version Header: Update <title> and .brand / .sub badge to Mechanica Descent v1.3.
+ * Enemy Token (scramFuse): Inside the enemy token renderer, render <div className="proxtag" style={{background:"var(--blood)"}}>SCRAM {u.scramFuse}</div> when u.scramFuse !== undefined, and render a "Defuse Scram (1 Energy)" button in .sheet if hasTechOrSkill6(state).
+ * Friendly Frame Token & Sheet: Render installed hardpoints abbreviations on the frame token and list each hardpoint with an Unmount button in .sheet.
+ * Tech Stop Workshop Drawer: Render a WORKSHOP & REFIT BAY .panel during phase === "tech" containing:
+   * Salvaged Add-On Stash (state.frameGear): Chips showing each uninstalled module and its bolt cost (1–2 Scrap), with a target frame selector when state.frameGear.length > 0.
+   * Friendly Frame Refit Rows: One card per friendly frame showing HP, Armor, active/jury-rigged faults (Overhaul: 3 Scrap + 1 Part / Jury-Rig: Free), Cannibalize button (when 2+ friendly frames exist), and Scrap Retrieval Core button (if frame.retrievalTag is true).
+   * Capture Rig Upgrade Offer: One unowned upgrade from RIG_UPGRADE_CATALOG rolled per Tech Stop (state.techRigOffer).

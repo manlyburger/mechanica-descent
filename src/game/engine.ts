@@ -63,16 +63,20 @@ import { magazine, makeGear, prepEnemies, prepEnemy, rescan } from "./gear";
 import { buddyRoomStart, collectPods, openRecoveryScreen, recoveryAvailable, resolveCapsule, settleBuddy } from "./recovery";
 import { onPickPath, resolveStalkers, spawnStalker, stalker, stalkersRoomStart, createStalker } from "./stalkers";
 import { migrateObservation } from "./pilots";
+import { burnImmune, rollRigOffer, tickScram, workshopActions, workshopFightEnd, workshopOp, workshopTurnStart } from "./workshop";
 import { isGuardianRoom, levelFightStart, levelFor, levelRoomStart, levelTurnEnd, levelWeight, newLevelState, settleGuardian, spawnGuardian } from "./levels";
 import { newNm, nmFightStart, nmNavigationToll, nmOp, nmOpBlock, nmPackTweaks, nmRoomStart, nmTryOpen, schedule as nmSchedule, type NmOp, type NmRoomId } from "./nightmare";
 
+import { isPack, runMeta } from "./record";
 export { SAVE_VERSION, createGame } from "./state";
+export * as REC from "./record";
 export { GEAR, gearLine, discoveryChance } from "./gear";
 export * as RC from "./recovery";
 export * as ST from "./stalkers";
 export * as PT from "./parts";
 export * as RS from "./restraint";
 export * as NM from "./nightmare";
+export * as WS from "./workshop";
 export type { Action, CardInst, GameState, Unit, Wreck, Plan } from "./state";
 export { canPlay, whyNot, validTargets, commandsFor, ejectedCommand, tapCommands, type Command } from "./cards";
 export { integrityBand, captiveOf, whyNotRestrainable } from "./capture";
@@ -294,6 +298,17 @@ function spawnPack(state: GameState) {
   if (isGuardianRoom(state.room)) {
     // v1.0: the level's guardian and its escort hold this room instead of the pack.
     spawnGuardian(state);
+    // v1.2: deeper levels keep some of the ordinary pack, so a guardian room is not the easiest room of the leg.
+    if (levelFor(state.room).number >= RULES.guardianPackFrom) {
+      const join = state.nextPack.filter((k) => BASIC_PACK.includes(k)).slice(0, RULES.guardianPackJoin);
+      const placed: Unit[] = [];
+      for (const k of join) {
+        const slot = freeEnemySlot(state);
+        if (slot < 0) state.queue.push(k);
+        else placed.push(spawn(state, k, "enemy", slot));
+      }
+      if (placed.length) log(state, `It is not alone. Pack mechs hold the room with it: ${placed.map((f) => label(f.kind).replace(/ Mech$/, "")).join(", ")}.`);
+    }
     for (let i = 0; i < state.pendingInfested; i++) state.queue.push("infested");
   } else if (chance(state, nightP)) {
     log(state, "Nightmare card: THE RIFLEMEN FILE IN.");
@@ -304,15 +319,16 @@ function spawnPack(state: GameState) {
     for (let i = 0; i < state.pendingInfested; i++) kinds.push("infested");
     const crazy = chance(state, crazyP);
     if (crazy) log(state, "A mech comes in CRAZY.");
+    const placed: Unit[] = [];
     for (const k of kinds) {
       const slot = freeEnemySlot(state);
       if (slot < 0) {
         state.queue.push(k);
         continue;
       }
-      const u = spawn(state, k, "enemy", slot, { crazy: crazy && k !== "infested" });
-      log(state, `${label(u.kind)}${u.crazy ? " [CRAZY]" : ""} in column ${slot + 1}.`);
+      placed.push(spawn(state, k, "enemy", slot, { crazy: crazy && k !== "infested" }));
     }
+    logPack(state, placed);
   }
   for (const k of extra) {
     const slot = freeEnemySlot(state);
@@ -440,6 +456,17 @@ function beginFight(state: GameState) {
   openTurnOne(state);
 }
 
+const BASIC_PACK: UnitKind[] = ["light", "scout", "gunner", "shieldmech", "mortar", "lvl2"];
+
+/** v1.2: one log line for the whole pack, in lane order. The board already shows the columns. */
+function logPack(state: GameState, foes: Unit[]) {
+  if (!foes.length) return;
+  const names = [...foes]
+    .sort((a, b) => a.slot - b.slot)
+    .map((f) => `${label(f.kind).replace(/ Mech$/, "")}${f.crazy ? " [CRAZY]" : ""}${f.note ? ` (${f.note})` : ""}`);
+  log(state, `The pack: ${names.join(", ")}.`);
+}
+
 function startExtension(state: GameState, kinds: UnitKind[], setup?: (state: GameState, foes: Unit[]) => void) {
   state.extension = true;
   state.wrecks = state.wrecks.filter((w) => w.free);
@@ -448,7 +475,7 @@ function startExtension(state: GameState, kinds: UnitKind[], setup?: (state: Gam
   for (const f of foes) if (is(f, "melee")) f.prox = UNITS[f.kind].startProx ?? 0;
   resetFightState(state);
   setup?.(state, foes);
-  for (const f of foes) log(state, `${label(f.kind)}${f.note ? ` (${f.note})` : ""} in column ${f.slot + 1}.`);
+  logPack(state, foes);
   openTurnOne(state);
 }
 
@@ -492,6 +519,11 @@ function beginPlayerTurn(state: GameState) {
   state.phase = "player";
   state.turn += 1;
   state.energy = state.energyCap + state.bonusEnergy;
+  if (state.towDebt > 0 && state.turn === 1) {
+    state.energy = Math.max(0, state.energy - state.towDebt);
+    log(state, `Towing cost you ${state.towDebt} Energy this turn.`);
+    state.towDebt = 0;
+  }
   state.block = 0;
   state.salvagedThisTurn = false;
   for (const u of state.units) u.moved = false;
@@ -513,7 +545,10 @@ function beginPlayerTurn(state: GameState) {
     }
   }
   for (const u of living(state)) {
-    if (u.burn > 0 && u.hp > 0) {
+    if (u.burn > 0 && u.hp > 0 && burnImmune(u)) {
+      u.burn = 0;
+      log(state, `${label(u.kind)}'s Thermal Baffle sheds the heat.`);
+    } else if (u.burn > 0 && u.hp > 0) {
       u.burn -= 1;
       log(state, `${label(u.kind)} burns.`);
       deal(state, u, 1, "Fire", { noLeech: false });
@@ -548,12 +583,15 @@ function beginPlayerTurn(state: GameState) {
   state.bonusDraw = 0;
   planEnemies(state);
   pilotsTurnStart(state);
+  workshopTurnStart(state);
+  if (isOver(state)) return;
   checkClear(state);
 }
 
 /** Runs once when a fight ends: pays out, clears statuses, sends temporary things home. */
 function endFight(state: GameState) {
   pilotsFightEnd(state);
+  workshopFightEnd(state);
   if (state.pendingScrap > 0) {
     addScrap(state, state.pendingScrap, "Bonus salvage");
     state.pendingScrap = 0;
@@ -637,6 +675,7 @@ function checkClear(state: GameState) {
     state.custody.push({ id: "pin-" + pin.pilot, kind: "capsule", pilot: pin.pilot, person: true, label: `${CALLSIGN[pin.role as Role] ?? "The"}'s pilot, pinned in the wreck`, bands: 0, hp: 1, tapped: true });
   }
   state.pinned = [];
+  state.tally.custody = (state.tally.custody ?? 0) + state.custody.length; // v1.4 service record
   endFight(state);
   resolveStalkers(state);
   if (recoveryAvailable(state)) return openRecoveryScreen(state);
@@ -713,6 +752,7 @@ function afterReward(state: GameState) {
 function toTech(state: GameState) {
   state.phase = "tech";
   rollShop(state);
+  rollRigOffer(state);
   if (state.intel.cache > 0) addScrap(state, state.intel.cache, "The parts locker your records pointed to");
   else if (state.intel.cache < 0) {
     state.threat += 1;
@@ -752,6 +792,8 @@ function endTurn(state: GameState) {
     if (u.hp <= 0) continue;
     enemyTurn(state, u);
   }
+  if (isOver(state)) return;
+  tickScram(state);
   if (isOver(state)) return;
   arrive(state);
   levelTurnEnd(state);
@@ -796,6 +838,9 @@ export function reduce(prev: GameState, action: Action): GameState {
     const fresh = createGame(action.seed ?? prev.seed);
     fresh.best = prev.best ?? 0;
     fresh.lastAction = "start";
+    // v1.4: the run keeps a read-only copy of the service record it was started with.
+    fresh.runId = action.runId ?? `seed:${fresh.seed}`;
+    fresh.meta = runMeta(action.record);
     for (const id of STARTING_DECK) addCard(fresh, id);
     initRoster(fresh);
     fresh.phase = "loadout";
@@ -808,7 +853,21 @@ export function reduce(prev: GameState, action: Action): GameState {
   switch (action.type) {
     case "loadout": {
       if (state.phase !== "loadout") break;
-      if (action.pick === "lootbox") {
+      if (isPack(action.pick) && !state.meta?.packs.includes(action.pick)) break; // locked: the screen never offers it
+      if (state.meta) state.meta.pick = action.pick;
+      if (action.pick === "satchel") {
+        addCard(state, "SHEPHERD");
+        state.scrap += RULES.satchelScrap;
+        log(state, `Salvor's Satchel: a Scrap Shepherd and ${RULES.satchelScrap} Scrap.`);
+      } else if (action.pick === "warden") {
+        addCard(state, "CLAMPJAW");
+        addCard(state, "LOCKBANDS");
+        state.scrap += RULES.wardenScrap;
+        log(state, `Warden's Kit: a Clampjaw Drone, Industrial Lockbands and ${RULES.wardenScrap} Scrap.`);
+      } else if (action.pick === "veteran") {
+        state.jubeyMax += RULES.veteranHp;
+        log(state, `Veteran's Rig: Jubey max HP ${state.jubeyMax}.`);
+      } else if (action.pick === "lootbox") {
         const id = pick(state, LOOTBOX_POOL);
         addCard(state, id);
         state.scrap += RULES.lootboxScrap;
@@ -816,7 +875,7 @@ export function reduce(prev: GameState, action: Action): GameState {
       } else if (action.pick === "mine") {
         state.loadoutAd.push("MINE");
         log(state, "AM Mine clipped to the rig. It will place itself.");
-      } else {
+      } else if (action.pick === "buddy") {
         spawn(state, "jubey", "friendly", 2);
         spawn(state, "robobuddy", "friendly", 3);
         state.buddy = { status: "active", penalty: false, rebuilt: 0, deaths: 0 };
@@ -970,6 +1029,9 @@ export function reduce(prev: GameState, action: Action): GameState {
     case "buy":
       buy(state, action.index);
       break;
+    case "workshop":
+      workshopOp(state, action.op, action);
+      break;
     case "nextRoom":
       if (state.phase === "tech") startRoom(state);
       break;
@@ -1006,7 +1068,7 @@ export function migrate(raw: unknown): GameState | null {
   const s = raw as GameState & { v: number };
   if (!s || typeof s !== "object" || !Array.isArray(s.roster)) return null;
   if (s.v === SAVE_VERSION_) return s;
-  if (s.v !== 6 && s.v !== 7 && s.v !== 8 && s.v !== 9) return null;
+  if (s.v !== 6 && s.v !== 7 && s.v !== 8 && s.v !== 9 && s.v !== 10) return null;
   const st = structuredClone(s) as GameState;
   for (const r of st.roster) migrateObservation(st.seed, r);
   st.pods = st.pods ?? [];
@@ -1020,6 +1082,12 @@ export function migrate(raw: unknown): GameState | null {
   st.salvagedThisRoom = st.salvagedThisRoom ?? false; // v8
   st.nm = st.nm ?? newNm(); // v9
   st.lvl = st.lvl ?? newLevelState(); // v10
+  st.frameGear = st.frameGear ?? []; // v11
+  st.rigUpgrades = st.rigUpgrades ?? [];
+  st.rigOffer = st.rigOffer ?? null;
+  st.juryRigRoom = st.juryRigRoom ?? -1;
+  st.towDebt = st.towDebt ?? 0;
+  for (const u of st.units) if ((u.kind === "frame" || u.kind === "casket") && u.side === "friendly") u.hardpoints = u.hardpoints ?? [];
   st.v = SAVE_VERSION_;
   return st;
 }
@@ -1058,6 +1126,7 @@ export function legalActions(state: GameState): Action[] {
       break;
     case "loadout":
       for (const p of ["lootbox", "mine", "buddy"] as const) out.push({ type: "loadout", pick: p });
+      for (const p of state.meta?.packs ?? []) out.push({ type: "loadout", pick: p });
       break;
     case "route":
       out.push({ type: "pickPath", risky: false }, { type: "pickPath", risky: true });
@@ -1115,6 +1184,7 @@ export function legalActions(state: GameState): Action[] {
       state.shop.forEach((id, i) => {
         if (id && state.scrap >= ITEMS_[id].price) out.push({ type: "buy", index: i });
       });
+      for (const w of workshopActions(state)) out.push({ type: "workshop", op: w.op, ...w.a });
       for (const c of state.captives) {
         out.push({ type: "captive", holder: c.holder, what: "release" });
         if (!c.pilot) out.push({ type: "captive", holder: c.holder, what: "dismantle" });

@@ -274,7 +274,7 @@ export function nmFightStart(state: GameState) {
   }
   for (const c of allies(state, "casket")) {
     madden(state, RULES.casketMadness - (c.pilot ? 1 : 0), "CASKET-13 deploys");
-    if (!c.pilot) c.heat = (c.heat ?? 0) + 1;
+    if (!c.pilot && !c.hardpoints?.includes("thermalbaffle")) c.heat = (c.heat ?? 0) + 1; // v1.3: a Thermal Baffle soaks the deployment heat
     if ((c.heat ?? 0) >= 4) {
       log(state, "CASKET-13 REACTOR SURGE. Orange light floods the lane.");
       for (const f of living(state, "friendly").filter((x) => Math.abs(x.slot - c.slot) === 1)) deal(state, f, 2, "CASKET-13 reactor surge");

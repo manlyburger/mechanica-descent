@@ -55,6 +55,12 @@ export function Help() {
         Lockbands. Secured machines stop fighting and strain at the restraint. A Clampjaw and a Pod hold one captive each.
       </p>
       <p>
+        <b>Scram and the workshop.</b> Heavy mechs, stalkers, guardians and the Kilnheart arm a {RULES.scramFuse}-turn scram fuse
+        once secured: Memory Tap, Foam, a Builder Drone beside it or a Technician pulls it, or it blows for {RULES.scramBlast}. A
+        restrained mech still there after the fight can be towed onto your line as a frame, precision-stripped for its modules,
+        or dismantled. Modules bolt onto your frames at the Tech Stop workshop, {RULES.hardpointMax} per frame.
+      </p>
+      <p>
         <b>Pilots.</b> Some mechs eject. A capsule that leaves the room means a pilot who may come back in a new frame. A
         Cockpit Wedge blocks the ejection, not the radio and not the reactor.
       </p>

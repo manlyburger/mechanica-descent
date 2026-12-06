@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { RULES } from "./game/data";
 import {
   SAVE_VERSION,
@@ -10,7 +10,11 @@ import {
   P,
   migrate,
   type GameState,
+  type Action,
 } from "./game/engine";
+import { applyRun, blankRecord, cleanRecord, runSummary, seedFromBest, type ServiceRecord } from "./game/record";
+import { loadableRun } from "./game/savecode";
+import { Codes } from "./ui/Codes";
 import { Battle } from "./ui/Battle";
 import { Salvage, Reward, Decon, Tech, End } from "./ui/Between";
 import { EventPanel } from "./ui/EventPanel";
@@ -21,8 +25,29 @@ import { newSeed, Chip, Log } from "./ui/shared";
 import { Crew } from "./ui/Crew";
 
 import "./App.css";
-const KEY = "mechanica-descent-v10";
-const OLD_KEYS = ["mechanica-descent-v9", "mechanica-descent-v8", "mechanica-descent-v7", "mechanica-descent-v6"];
+const KEY = "mechanica-descent-v11";
+// v1.4: the service record, the run a code replaced, and the record a code replaced. This browser only.
+const RECORD_KEY = "mechanica-descent-record";
+const ASIDE_KEY = "mechanica-descent-v11-aside";
+const RECORD_ASIDE_KEY = "mechanica-descent-record-aside";
+const OLD_KEYS = ["mechanica-descent-v10", "mechanica-descent-v9", "mechanica-descent-v8", "mechanica-descent-v7", "mechanica-descent-v6"];
+
+function readJson(key: string): unknown {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+function writeJson(key: string, v: unknown) {
+  try {
+    if (v === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(v));
+  } catch {
+    /* storage unavailable */
+  }
+}
 
 function load(): GameState {
   try {
@@ -44,10 +69,42 @@ function load(): GameState {
   return createGame(newSeed());
 }
 
+type AppAction = Action | { type: "replace"; state: GameState };
+const appReduce = (prev: GameState, a: AppAction): GameState => (a.type === "replace" ? a.state : reduce(prev, a));
+const runId = (seed: number) => `${seed}-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
+
 function App() {
-  const [state, dispatch] = useReducer(reduce, undefined, load);
+  const [state, rawDispatch] = useReducer(appReduce, undefined, load);
   const [help, setHelp] = useState(false);
   const [crew, setCrew] = useState(false);
+  const [codes, setCodes] = useState(false);
+  const [record, setRecord] = useState<ServiceRecord>(() => seedFromBest(cleanRecord(readJson(RECORD_KEY) ?? blankRecord()), state.best ?? 0));
+  const [aside, setAside] = useState<GameState | null>(() => loadableRun(readJson(ASIDE_KEY)));
+  const [recordAside, setRecordAside] = useState<ServiceRecord | null>(() => {
+    const r = readJson(RECORD_ASIDE_KEY);
+    return r ? cleanRecord(r) : null;
+  });
+  const recordRef = useRef(record);
+  recordRef.current = record;
+
+  // A new run carries a read-only copy of the record and an id the record counts once.
+  const dispatch = useCallback((a: Action) => {
+    if (a.type === "start") rawDispatch({ ...a, runId: a.runId ?? runId(a.seed ?? 1), record: recordRef.current });
+    else rawDispatch(a);
+  }, []);
+
+  useEffect(() => writeJson(RECORD_KEY, record), [record]);
+  useEffect(() => writeJson(ASIDE_KEY, aside), [aside]);
+  useEffect(() => writeJson(RECORD_ASIDE_KEY, recordAside), [recordAside]);
+  // A finished run goes on the record once (applyRun ignores an id it has seen).
+  useEffect(() => {
+    if (state.phase === "win" || state.phase === "dead") setRecord((r) => applyRun(r, runSummary(state)));
+  }, [state.phase, state.runId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const live = state.phase !== "title" && state.phase !== "win" && state.phase !== "dead";
+  const keepAside = () => {
+    if (live) setAside(structuredClone(state));
+  };
 
   useEffect(() => {
     try {
@@ -69,7 +126,7 @@ function App() {
       <header className="top">
         <div className="titlebar">
           <div>
-            <span className="brand">MECHANICA</span> <span className="sub">DESCENT</span>
+            <span className="brand">MECHANICA</span> <span className="sub">DESCENT</span> <span className="ver">v1.4</span>
           </div>
           <span className="topbtns">
             {inRun && (P.crewCount(state) > 0 || state.items.length > 0 || state.parts > 0) && (
@@ -77,6 +134,9 @@ function App() {
                 crew {P.crewCount(state)}
               </button>
             )}
+            <button className="help" onClick={() => setCodes(!codes)} aria-expanded={codes}>
+              {codes ? "close" : "codes"}
+            </button>
             <button className="help" onClick={() => setHelp(!help)} aria-expanded={help}>
               {help ? "close" : "rules"}
             </button>
@@ -98,6 +158,35 @@ function App() {
         {inRun && <Gear state={state} />}
         {help && <Help />}
       </header>
+      {codes && (
+        <Codes
+          state={state}
+          record={record}
+          backup={aside}
+          recordBackup={recordAside}
+          onRun={(s) => {
+            keepAside();
+            rawDispatch({ type: "replace", state: s });
+          }}
+          onSeed={(seed) => {
+            keepAside();
+            dispatch({ type: "start", seed });
+          }}
+          onRecord={(r) => {
+            setRecordAside(record);
+            setRecord(r);
+          }}
+          onRestore={() => {
+            if (aside) rawDispatch({ type: "replace", state: aside });
+            setAside(null);
+          }}
+          onRestoreRecord={() => {
+            if (recordAside) setRecord(recordAside);
+            setRecordAside(null);
+          }}
+          onClose={() => setCodes(false)}
+        />
+      )}
 
       {inRun && state.notices.length > 0 && (
         <section className="panel notice" role="status">
@@ -110,8 +199,8 @@ function App() {
           </button>
         </section>
       )}
-      {state.phase === "title" && <Title state={state} dispatch={dispatch} />}
-      {state.phase === "loadout" && <Loadout dispatch={dispatch} />}
+      {state.phase === "title" && <Title record={record} dispatch={dispatch} onCodes={() => setCodes(true)} />}
+      {state.phase === "loadout" && <Loadout state={state} record={record} dispatch={dispatch} />}
       {state.phase === "route" && <Route state={state} dispatch={dispatch} />}
       {state.phase === "event" && <EventPanel state={state} dispatch={dispatch} />}
       {state.phase === "player" && <Battle state={state} dispatch={dispatch} />}
@@ -119,7 +208,7 @@ function App() {
       {state.phase === "reward" && <Reward state={state} dispatch={dispatch} />}
       {state.phase === "decon" && <Decon state={state} dispatch={dispatch} />}
       {state.phase === "tech" && <Tech state={state} dispatch={dispatch} />}
-      {(state.phase === "win" || state.phase === "dead") && <End state={state} dispatch={dispatch} />}
+      {(state.phase === "win" || state.phase === "dead") && <End state={state} record={record} dispatch={dispatch} />}
 
       {inRun && <Log lines={state.log} />}
       {crew && <Crew state={state} dispatch={dispatch} onClose={() => setCrew(false)} />}

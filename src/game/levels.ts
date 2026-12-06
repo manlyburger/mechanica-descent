@@ -13,6 +13,7 @@
 import { RULES, label, type UnitKind } from "./data";
 import { addContamination, addScrap, deal, freeEnemySlot, living, log, pick, spawn } from "./core";
 import type { GameState, Unit } from "./state";
+import { memoryLine } from "./record-text";
 
 export type Hazard = "none" | "press" | "fog" | "seep";
 
@@ -211,6 +212,13 @@ export function spawnGuardian(state: GameState): Unit | undefined {
   state.lvl.guardianRoom = true;
   state.lvl.guardianDown = false;
   log(state, g.line);
+  // v1.4: it remembers your last meeting (service record). Once a run per guardian; its rules do not change.
+  const said = state.meta?.said;
+  const memory = said && !said.includes(g.title) ? memoryLine(g.title, state.meta?.memory[g.title]) : null;
+  if (memory) {
+    said!.push(g.title);
+    log(state, memory);
+  }
   const slot = freeEnemySlot(state, [2, 3, 1, 4, 0, 5]);
   if (slot < 0) return undefined;
   const u = spawn(state, g.kind, "enemy", slot, { hp: g.hp, maxHp: g.hp, armor: g.armor, atk: g.atk, elite: g.title });

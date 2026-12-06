@@ -6,6 +6,7 @@
 import { RULES, UNITS, hasTag, label, type UnitKind } from "./data";
 import { addScrap, allies, chance, deal, disabled, freeEnemySlot, is, living, log, roll, spawn, unit } from "./core";
 import type { Captive, GameState, Unit } from "./state";
+import { armScram, towInfo, type TowInfo } from "./workshop";
 import { ROLES, pilot, pilotByRole, setPilot } from "./team";
 import { CALLSIGN, type Role } from "./team-text";
 
@@ -20,6 +21,8 @@ export interface CustodyItem {
   by?: string; // Clampjaw that was holding it
   hp: number;
   tapped: boolean;
+  /** v1.3: a restrained mech that could be towed onto your line or precision-stripped. */
+  tow?: TowInfo;
 }
 
 export function secured(u: Unit): boolean {
@@ -28,27 +31,36 @@ export function secured(u: Unit): boolean {
 function size(u: Unit) {
   return UNITS[u.kind].size;
 }
-/** Small and medium machines only. Heavy frames are ineligible, visibly, not silently. */
-export function restrainable(u: Unit): boolean {
-  return u.side === "enemy" && is(u, "mechanical") && (size(u) === "small" || size(u) === "medium");
+/**
+ * Small and medium machines. Heavy frames are ineligible, visibly, not silently,
+ * unless the rig has Heavy Tow Clamps (v1.3) and the frame is worn down or disabled.
+ */
+export function restrainable(u: Unit, state?: GameState): boolean {
+  return u.side === "enemy" && is(u, "mechanical") && (size(u) !== "heavy" || heavyOk(u, state));
 }
-export function whyNotRestrainable(u: Unit): string | null {
+function heavyOk(u: Unit, state?: GameState): boolean {
+  return !!state?.rigUpgrades.includes("heavyclamps") && (u.hp <= RULES.heavyClampHp || disabled(u) || !!u.cap);
+}
+export function whyNotRestrainable(u: Unit, state?: GameState): string | null {
   if (u.side !== "enemy") return "not an enemy";
   if (!is(u, "mechanical")) return "not a machine";
-  if (size(u) === "heavy") return "too heavy for field restraints";
+  if (size(u) === "heavy") {
+    if (!state?.rigUpgrades.includes("heavyclamps")) return "too heavy for field restraints";
+    if (!heavyOk(u, state)) return `Heavy Tow Clamps: ${RULES.heavyClampHp} HP or less, or disabled`;
+  }
   return null;
 }
-export function canApprehend(u: Unit): boolean {
-  return restrainable(u) && !u.cap && (u.kind === "capsule" || u.hp <= RULES.captureHp || disabled(u));
+export function canApprehend(u: Unit, state?: GameState): boolean {
+  return restrainable(u, state) && !u.cap && (u.kind === "capsule" || u.hp <= RULES.captureHp || disabled(u));
 }
 export function bandTargets(state: GameState): Unit[] {
-  return living(state, "enemy").filter((u) => restrainable(u) && (u.cap ? u.cap.bands < RULES.maxBands : disabled(u)));
+  return living(state, "enemy").filter((u) => restrainable(u, state) && (u.cap ? u.cap.bands < RULES.maxBands : disabled(u)));
 }
 export function integrityBand(n: number): string {
   return n > 75 ? "stable" : n > 40 ? "strained" : n > 0 ? "CRITICAL" : "broken";
 }
 function strong(u: Unit): boolean {
-  return u.kind === "prisoner" || (size(u) === "medium" && u.hp > RULES.captureHp);
+  return u.kind === "prisoner" || (size(u) !== "small" && u.hp > RULES.captureHp);
 }
 
 export function applyBand(state: GameState, u: Unit) {
@@ -56,6 +68,7 @@ export function applyBand(state: GameState, u: Unit) {
   if (!u.cap) {
     u.cap = { state: "secured", integrity: Math.min(100, RULES.bandBase + RULES.bandIntegrity), bands: 1 };
     log(state, `Lockbands cinch around the disabled ${name}. SECURED (${integrityBand(u.cap.integrity)}).`);
+    armScram(state, u);
   } else {
     const first = u.cap.bands === 0;
     u.cap.bands += 1;
@@ -63,6 +76,7 @@ export function applyBand(state: GameState, u: Unit) {
     if (u.cap.state === "securing") {
       u.cap.state = "secured";
       log(state, `Lockbands finish the grapple. ${name} is SECURED (${integrityBand(u.cap.integrity)}).`);
+      armScram(state, u);
     } else log(state, first ? `Lockbands added to ${name}: restraint ${integrityBand(u.cap.integrity)}.` : `A second band: redundant restraint on ${name}. Its struggles count for half.`);
   }
   u.plan = { type: "struggle", note: "straining at the restraints" };
@@ -88,6 +102,7 @@ export function clampjawAct(state: GameState, c: Unit) {
       held.plan = { type: "struggle", note: "straining at the clamps" };
       c.mood = "holding";
       log(state, `Clampjaw locks. ${label(held.kind)} is SECURED (${integrityBand(held.cap.integrity)}).`);
+      armScram(state, held);
     } else {
       held.cap.integrity = Math.min(100, held.cap.integrity + RULES.holdReinforce);
       c.mood = "holding";
@@ -96,7 +111,7 @@ export function clampjawAct(state: GameState, c: Unit) {
     return;
   }
   const tgt = unit(state, c.apprehend);
-  if (!tgt || !canApprehend(tgt)) {
+  if (!tgt || !canApprehend(tgt, state)) {
     c.apprehend = undefined;
     c.mood = "waiting for an order";
     return;
@@ -176,6 +191,7 @@ export function transferCaptive(state: GameState, from: Unit, to: Unit): boolean
   if (!cap || to.holding || to.kind !== "pod" || !podFits(cap.kind, !!cap.pilot && cap.kind !== "capsule")) return false;
   cap.holder = to.uid;
   from.holding = undefined;
+
   to.holding = cap.id;
   to.occupied = 0;
   to.podIntegrity = 100;
@@ -191,6 +207,8 @@ export function loseCaptive(state: GameState, holderUid: string, why: string, in
   const holder = state.units.find((u) => u.uid === holderUid);
   if (holder) holder.holding = undefined;
   log(state, `${cap.label} ${intentional ? "is released" : "is loose"}: ${why}.`);
+  const r = state.roster.find((x) => x.id === cap.pilot);
+  if (r && holder?.kind === "pod" && state.rigUpgrades.includes("cryopod")) r.rest = Math.max(r.rest ?? 0, 1); // v1.3
   if (cap.pilot && pilot(state, cap.pilot)) {
     pilot(state, cap.pilot)!.status = "active"; // back on the section's net before the escape is scored
     setPilot(state, cap.pilot, "escaped", intentional ? "released" : "broke custody");
@@ -226,6 +244,10 @@ export function podUpkeep(state: GameState) {
       if (pod.hp <= 0) continue;
     }
     if (pod.occupied < RULES.podUpkeepTurns) continue;
+    if (state.rigUpgrades.includes("cryopod")) {
+      pod.occupied = 0; // v1.3: the Cryo-Sedation Manifold holds the seal without drawing Energy
+      continue;
+    }
     if (!pod.powerOff && state.energy >= 1) {
       state.energy -= 1;
       pod.occupied = 0;
@@ -263,7 +285,7 @@ export function gatherCustody(state: GameState): CustodyItem[] {
         setPilot(state, u.pilot, "escaped", "ejected from a restrained frame");
       }
     }
-    out.push({ ...base, id: u.uid, kind: u.kind, person: false, label: `The ${label(u.kind)}${team ? " chassis" : ""}` });
+    out.push({ ...base, id: u.uid, kind: u.kind, person: false, label: `The ${label(u.kind)}${team ? " chassis" : ""}`, tow: towInfo(u) });
   }
   return out;
 }
@@ -310,6 +332,7 @@ export function resolveTap(state: GameState, sourceId: string, choice: TapChoice
   const src = given ?? tapRole(state, sourceId);
   src.mark();
   let clean = RULES.tap.clean + (src.contained ? 0.1 : 0) - (src.damaged ? 0.1 : 0) - (src.anomalous ? 0.2 : 0);
+  if (src.contained && state.rigUpgrades.includes("faradaypod")) clean += RULES.faradayTapBonus; // v1.3
   clean = Math.max(0.1, Math.min(0.9, clean));
   const r = roll(state);
   const q = r < clean ? "clean" : r < clean + RULES.tap.partial ? "partial" : "corrupted";

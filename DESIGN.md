@@ -1,4 +1,4 @@
-# Mechanica Descent — build notes (v1.1)
+# Mechanica Descent — build notes (v1.4)
 
 Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs mark TUNE LATER is a field in `RULES`.
 
@@ -32,7 +32,194 @@ Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs 
 | `src/game/movement.ts` | v1.0 enemies that walk: Scout flanks, Shield Mech cover, melee chases |
 | `src/ui/art.tsx`, `src/art/` | v1.0 card art: placeholders, and drop-in pictures from `src/art/cards` and `src/art/units` |
 | `src/ui/shiftPreview.ts` | v1.1 what a shift of Jubey would change, read from the plans already announced |
-| `src/game/tests/` | 425 tests: the briefs' scenarios, invariants under random play, save/reload |
+| `src/game/workshop.ts` | v1.3 capture and workshop refit loop: scram fuses, towing and precision strips, hardpoints, the Tech Stop workshop, capture-rig upgrades |
+| `src/game/record.ts`, `src/game/record-text.ts` | v1.4 service record: what carries between runs, the starting packages it opens, and the guardians' memory lines |
+| `src/game/savecode.ts` | v1.4 run codes: a run, a seed or the record packed into text and back |
+| `src/ui/Record.tsx`, `src/ui/Codes.tsx` | v1.4 the record on the title, loadout and end screens; the codes panel |
+| `src/game/tests/` | 485 tests: the briefs' scenarios, invariants under random play, save/reload |
+
+## What v1.4 adds
+
+Prompt 19. Two systems carried over from Deep Blue Sea, picked from the Dec 5 cross-game appraisal: its service record (Record96, update 96) and its save codes (SaveCode, update 107). Both were written in Deep Blue Sea as plain functions over plain data, so the logic came across nearly as is. What they record, unlock and show was reshaped to Descent: levels, guardians, custody and the loadout.
+
+### Service record
+
+- **What it keeps,** in this browser only (`mechanica-descent-record`): runs, clean exits, losses, deepest room, deepest clean exit, deepest level, Decon Bays used, machines and pilots taken into custody, and for each guardian how often you met it, beat it and lost to it, and how the last meeting went.
+- **When it counts:** when a run ends (walk out clean, or the rig goes down). Each run has an id and counts once, so reloading the end screen or loading the same run twice adds nothing. A run you start over without finishing is not recorded.
+- **Shown** on the title screen, under the loadout picks, and on the end screen (with the guardians beaten that run, or the one that held the corridor).
+- **An older save's "deepest clean exit"** seeds a blank record once, so a v1.3 player keeps what they earned (it counts as one clean run).
+
+### Starting packages
+
+The loadout screen keeps its three picks and adds three more from the record. As in Deep Blue Sea, a package trades and never adds: it takes the place of the Lootbox, the Mine or the Robobuddy. It is still one thing to carry in.
+
+| Package | Opens when | You carry in |
+| --- | --- | --- |
+| Salvor's Satchel | You reach Level 2 | A Scrap Shepherd card and 2 Scrap to wake it |
+| Warden's Kit | You take anything into custody | A Clampjaw Drone, Industrial Lockbands and 2 Scrap |
+| Veteran's Rig | You walk out clean once | Jubey starts with 1 more max HP |
+
+Locked ones show greyed, with what opens them. The numbers are `satchelScrap`, `wardenScrap` and `veteranHp` in `RULES`.
+
+### Guardians remember
+
+The first time a run reaches a guardian you have met before, the log shows one line about your last meeting: one for a guardian you beat, one for a guardian that ended your run. Eight lines in all, in `record-text.ts`. The lines describe the machine (a fresh weld, a counter that reads one higher), not a voice, so they claim nothing about who is inside. The guardian's stats and behavior do not change.
+
+### Run codes
+
+The **codes** button in the header opens the panel (the title screen also has "Have a run code?"):
+
+- **Copy this run's code:** the whole run, packed into text (`MDX1.g.<length>.<gzip, base64>`, or `MDX1.j.` where the browser can't compress). Paste it on the iPad or the desktop to carry on, or send it to someone to play from the same spot. A run is a few thousand characters (about 3,000 at the start, 6,000 by room 4); a seed code is about 60.
+- **Copy seed:** a short code that starts the same seed fresh, from the loadout. For "try this one".
+- **Copy your service record:** to carry the record to another device.
+- **Paste a code:** found anywhere in a pasted message, even wrapped across lines. It says what it is before it loads ("A run in room 6, Level 2, Jubey 4/5 HP"). A cut-short code says how much is missing; a damaged, foreign or newer-version code says so in words.
+
+### Checked against Deep Blue Sea's known problems
+
+Deep Blue Sea 107 could overwrite your own run when you loaded someone else's code. Here, loading a run or a seed while you are in a run keeps yours aside (`mechanica-descent-v11-aside`), says so before you load, and **Back to my run** puts it back. Loading a record keeps your old record aside the same way. Deep Blue Sea's decoder also threw raw browser errors on a bad code; this one names the problem.
+
+### Readings I had to choose
+
+- **Where the record lives:** outside the run's save, per browser, as in Deep Blue Sea. The record code is how it moves to another device.
+- **A run loaded from a code counts on your record when it ends.** This is the iPad-to-desktop case. It also means a friend's run you finish counts for you. Say if a shared run should not count.
+- **Back to my run discards the run from the code.** There is one aside slot, not a list.
+- **A guardian met on a deeper repeat of its level** (Lower Fabrication Floor and so on) is the same guardian for the record.
+- **Dying to a guardian** means the run ended in its room with it still standing. Dying to its escort counts the same.
+- **No version bump:** every new save field is optional, so the save key stays `mechanica-descent-v11` and v1.3 saves load unchanged.
+
+### Balance
+
+`npm run sim 1000`, careful bot, first Decon reached:
+
+| Pick | v1.4 |
+| --- | --- |
+| Shabby Lootbox / AM Mine / Lil Robobuddy | 62% / 66% / 70% (unchanged) |
+| Salvor's Satchel | 71% |
+| Warden's Kit | 58% (the bot rarely captures, so the Clampjaw mostly sits) |
+| Veteran's Rig | 67% |
+
+All three sit inside the old picks' range, which is what "trade, never add" was for.
+
+### Checked
+
+- 485 tests pass (21 new in `v14.test.ts`): each package's unlock and contents, locked packages refused, the old picks unchanged by a record, a run applied once, dying in a guardian's room, a damaged record cleaned, the old best seeding the record, the guardian line shown once with the guardian unchanged, a run surviving the trip through a code exactly and playing on the same way, a code found in a wrapped message, cut-short, damaged, foreign and newer-version codes, browsers without compression, seed and record codes.
+- `npm run build` passes. The title, loadout, end and codes screens were rendered to text in a test; **not looked at in a browser.**
+
+## What v1.3 adds
+
+Prompt 18: brief 08, "Capture & Workshop Refit Loop", written by Gemini (`docs/briefs/08-capture-and-workshop-refit-loop.txt`, with its drop-in code in `08b-capture-and-workshop-drop-in-modules.txt`). The brief named the minified helpers of the built bundle (`GS`, `If`, `la`, `KS` …). This build uses the source names below. The drop-in code was used as a spec, not pasted in.
+
+| Brief | This build |
+| --- | --- |
+| `g`, `B` | `RULES` (data.ts), `PR` (pilots-data.ts) |
+| `la` (gear dictionary) | `GEAR` (gear.ts) |
+| `If` (spawn a friendly frame) | `spawnFrame` / `spawn(…, "frame", …)` |
+| `GS`, `YS` (restraint lock) | `applyBand`, `clampjawAct` (capture.ts) |
+| `IS` (enemy phase end) | after the enemy turns in `endTurn` (engine.ts) |
+| `KS`, `b0`, `yT`, `vT` (post-fight recovery) | `gatherCustody` and the custody screen (story.ts) |
+| `a0` (Memory Tap), FOAM | the `MEMTAP` and `FOAM` cards (cards.ts) |
+| `mS`, `QS`, `Ft` (custody strain, pod upkeep, release) | `pilotsRoomStart`, `podUpkeep`, `loseCaptive` / `dropCaptiveRecord` |
+| `UT` (enemy death salvage) | `salvageGear` (gear.ts) |
+| `Wv`, `US` (can be clamped) | `restrainable`, `canApprehend`, `whyNotRestrainable` |
+| `Kt` (faults) | `FRAME_FAULTS` |
+| `xS` (end of combat) | `endFight` |
+
+### In a fight
+
+- **Scram fuse:** when a heavy mech, a stalker, a guardian or the Kilnheart is SECURED, it arms a 2-turn fuse. At the end of each enemy phase the fuse burns down; at 0 the frame blows its core for 3 to every unit within one column, in both lanes, then dies. Memory Tap on it (which also marks it scrubbed), Maintenance Foam on it, an active Builder Drone within one column at the start of your turn, or the new **Defuse Scram** command (1 Energy; needs a Technician in the crew or tech Skill 6+) each pull the fuse, and once pulled it never re-arms. The tile shows a red **SCRAM n** tag.
+- **Heavy Tow Clamps** (rig upgrade): heavy mechs can be grappled or banded at 3 HP or less, or while disabled. Without the clamps the tile still says "too heavy for field restraints".
+- **Hardpoints on your frames** (frames and CASKET-13, up to 2):
+
+| Module | From | Bolt | On your frame |
+| --- | --- | --- | --- |
+| Add-On Missile Pod | any mech that rolls equipment, stalkers | 2 Scrap | 2 damage to a random enemy at the start of your turn, then 2 turns' wait. A frame needs a pilot aboard. |
+| Extended Magazine | gun-carrying mechs | 1 | +1 on the frame's first attack each fight |
+| Laser Sight | gun-carrying mechs | 1 | +10% frame accuracy |
+| Reactive Weld Plate | Shield Mech, Recovery Predator (new) | 2 | +1 armor. On an enemy it is +1 armor too. |
+| Thermal Baffle | Kilnheart (new; always fitted) | 2 | Immune to Burn. On CASKET-13: no heat from deploying. |
+
+- A hit of 3+ on a frame with hardpoints has a 20% chance to knock one loose: it goes to the stash marked loose and re-welds for 1 Scrap.
+- **Salvage:** a module that survives its wreck's salvage roll now goes to the workshop stash instead of melting into 2 Scrap. Laser Sights still become the pilots' Stabilized Targeting item, as before.
+
+### After a fight: custody
+
+A restrained mech that was built to be flown (anything with a cockpit chassis: Light, Level 2, Powered Armor, Scout, Gunner, Shield, Mortar, the R-8 frames, and the Hunter, Recon and Predator stalkers) now has three choices on the custody screen:
+
+- **Tow it intact:** it joins your line as a frame of its chassis class, with the enemy's own max HP and damage, its current HP, its part damage as faults (sensors → faulty sensors, weapon → damaged weapon, actuator → unstable movement), and its surviving modules already bolted on. Costs 1 Energy, free with a Recovery or Technician in the crew. Needs an open column. An unscrubbed R-8 chassis pings its section on the way out (+1 Threat, +1 pressure, they know where you are) unless you carry a Local Signal Isolator. A guardian or stalker frame keeps a live transponder core: a Recovery Predator starts hunting 2 rooms out, homing on it.
+- **Precision Strip:** chassis Scrap (3/4/5 by class), every intact module to the stash, and twice the usual chance of a Cockpit Part. A Laser Sight on damaged sensors, a magazine on a damaged weapon and a missile pod on a damaged actuator are ruined.
+- **Field Dismantle:** the old Dismantle, unchanged.
+
+Drones, Zombie Mechs, Dead Frames, the Nightmare Stalker, the Relay and the Prisoner keep the old choices.
+
+### Tech Stop: Workshop & Refit Bay
+
+One button opens it (it folds away so the Tech Stop stays short on a phone). Inside:
+
+- **Stash:** every loose module and its bolt cost.
+- **For each of your frames:** bolt on or re-weld a module; unbolt one (free); **Overhaul** a fault for good (3 Scrap and 1 Cockpit Part, 2 Scrap if the frame's pilot is a Technician or carries a Repair Toolkit); **Jury-rig** a fault off for the next fight (free, once per Tech Stop, needs a Technician or tech Skill 6+; without a Technician and below Skill 8 it has a 25% chance to add a reactor fault); **Cannibalize** another frame (1 Scrap: the donor is taken apart, its pilot unassigned first and its modules stashed; this frame loses every fault and gains 3 HP); **Scrap the transponder core** of a towed guardian or stalker (2 Scrap; its Predator loses the signal).
+- **One capture-rig upgrade on offer** per Tech Stop, from the ones you do not own: Heavy Tow Clamps (3), Faraday Pod Liner (2: pod captives cannot ping their section, +15% clean Memory Tap reads on pod captives), Cryo-Sedation Manifold (3: pod captives build escape strain at half the rate, the Pod draws no Energy, and anyone let out of the Pod needs a room of rest).
+
+Saves move to version 11 (key `mechanica-descent-v11`); a v1.2 save loads with an empty stash and no upgrades. The header shows v1.3.
+
+### Readings I had to choose
+
+- **No separate captured-frames list.** The brief collects restrained mechs into `state.capturedFrames` and puts the choices on the recovery screen, with leftovers auto-dismantled on leaving. Here, restrained mechs already go to the custody screen, one at a time, and every item there needs a choice. So Tow, Strip and Dismantle are custody choices, and there are never leftovers.
+- **Tow Energy is taken from the next fight's first turn.** Energy refills when a fight ends, so 1 Energy spent on the custody screen would cost nothing. The log says when it is paid.
+- **Which mechs can be towed:** only those with a cockpit chassis in the game's own table (the same table that decides what an escape pod's pilot flew).
+- **A towed frame's armor** is the enemy's base armor. A Reactive Weld Plate it carried is mounted as a hardpoint, not counted twice.
+- **The missile pod always hits** (the brief gives no roll), never targets restrained enemies or capsules, and fires first on turn 1. **The Extended Magazine** resets per fight: the brief's hook list said "reset each turn", which contradicts "first attack each fight".
+- **Laser Sight and Coolant Fog:** the brief says the sight ignores the fog's range penalty, but in this build the fog only affects enemy fire, so there is nothing for it to ignore.
+- **The scram blast** hits everything within one column in both lanes, your units included. A fuse only burns while another hostile is still fighting: if the restrained machine is the last enemy, the fight ends and it goes straight to custody.
+- **The Kilnheart always carries a Thermal Baffle,** because it is an R-8 frame with no random equipment roll. Without that, nothing could ever drop the baffle.
+- **Overhaul can remove a reactor fault.** Ordinary repairs need Skill 8 for that; here the Cockpit Part is the price.
+- **TENTATIVE, not in the brief:** scrapping a live core costs 2 Scrap (`coreScrapCost`). The brief has the button but no price, and a free one would cancel every retrieval Predator, since a Tech Stop always comes before it arrives. A Predator that loses the signal is simply gone: no Threat reduction, unlike a defeated stalker.
+
+### Open question
+
+- As written, **Precision Strip always beats Field Dismantle**: both are free and immediate, and Strip pays 1 more Scrap plus modules and a better Cockpit Part chance. Dismantle needs a reason to exist (Strip could cost a turn of Energy, or Dismantle could pay out on the spot while Strip pays at the Tech Stop), or it can go.
+
+### Balance
+
+`npm run sim`, same bot. The bot now strips instead of dismantling. The bold bot tows, bolts stash modules and scraps live cores.
+
+| Bot | v1.3 | v1.2 |
+| --- | --- | --- |
+| Careful, Lootbox / Mine / Robobuddy: first Decon | 62% / 66% / 69% | 62% / 67% / 68% |
+| Passive | 44% | 44% |
+| Greedy | 65% | 65% |
+| Careful, clean after 2 legs | 29% | 31% |
+| Greedy, clean after 3 legs | 16% | 17% |
+
+All within the sim's noise. Capture is rare in the bot's play, so the loop barely moves these numbers. 300 bold-bot runs with every rig upgrade fitted and extra Clampjaws and Lockbands in the deck towed 6 mechs, bolted 4 modules, and saw 2 scram blasts and 1 transponder ping, with no errors or broken invariants.
+
+### Checked
+
+- 464 tests pass (34 new in `v13.test.ts`, one or more for every item on the brief's verification checklist). A fight with an armed fuse and a towed frame with hardpoints, the custody screen, and the Tech Stop workshop were screenshotted at 390 × 844 from the built game.
+
+## What v1.2 adds
+
+Prompts 16 and 17: five quick fixes picked from a list made after checking v1.1 on a 390 × 844 phone screen.
+
+- **Route screen:** the blank box under the level strip is gone. It was the Nightmare actions row (Vent, Abandon, Reorient, Purge) drawn with no buttons in it; it now appears only when one of those actions is available.
+- **Press on the board:** every tile in the press column, in both lanes and including empty ones, now carries a tag counting down to the slam ("▼ PRESS IN 1", then a pulsing red "▼ SLAM NOW") over a stronger stripe. The lane label still names the column and turn.
+- **Spawn log:** a pack now logs as one line in lane order ("The pack: Light, Scout, Light, Zombie, Infested.") instead of one line per mech. The board already shows the columns. Guardian, story and Nightmare arrivals keep their own lines.
+- **Enemy tiles:** until a drawing is in `src/art/units`, every enemy tile shows a thin band coloured by family (basic, heavy, infested, drone, hunter, nightmare, other) with a small silhouette. Light, Scout, Gunner, Shield, Mortar, Rifleman, Level 2/Powered, Drone, Infested and Zombie each have their own; the rest use their family's. Friendly tiles stay plain. A drawing in `src/art/units/<kind>.png` replaces the band as before.
+- **Deeper legs are hard again:** from level 2 on (`guardianPackFrom`), the first 2 basic mechs of the room's pack (`guardianPackJoin`) hold the guardian's room alongside the guardian and its escort; overflow waits in the queue. Level 1 is unchanged, so first-Decon numbers are too. TENTATIVE: 2 was picked from the sim below. `guardianPackJoin: 0` restores v1.0.
+
+### Balance
+
+`npm run sim`, same bot:
+
+| Bot | v1.2 | v1.0 | v0.9 |
+| --- | --- | --- | --- |
+| Careful, goes deeper once: clean after 2 legs | 31% | 39% | 33% |
+| Greedy, goes deeper twice: clean after 3 legs | 17% | 22% | 16% |
+
+With 1 joining mech it was 35% / 20%. First Decon is unchanged (careful 62/67/68%, passive 44%, greedy 65%).
+
+### Checked
+
+- 430 tests pass (five new in `v12.test.ts`). Route, press-coming and press-due fights were screenshotted at 390 × 844 from the built game.
 
 ## What v1.1 adds
 
@@ -49,7 +236,7 @@ Prompts 13 and 14: three of the "bigger update" options. Dungeon levels, placeho
 
 ### Dungeon levels
 
-Each leg of four rooms (the stretch between Decon Bays) is now one named level. Room 4, 8, 12 and so on, the last room before each Decon Bay, is that level's guardian room: a titled elite and its escort take the place of the usual pack. After the fourth level the list repeats as "Lower …", and each guardian gains 3 HP per repeat (`guardianHpPerCycle`).
+Each leg of four rooms (the stretch between Decon Bays) is now one named level. Room 4, 8, 12 and so on, the last room before each Decon Bay, is that level's guardian room: a titled elite and its escort take the place of the usual pack. (v1.2: from level 2 on, part of the pack stays; see above.) After the fourth level the list repeats as "Lower …", and each guardian gains 3 HP per repeat (`guardianHpPerCycle`).
 
 | Level | Rooms | What changes | Guardian (room 4 of the leg) |
 | --- | --- | --- | --- |
@@ -768,3 +955,30 @@ The numbers refer to that list: 1 dungeon levels, 2 placeholder card art, 4 enem
 > Apply git patch for things like 3 card icons
 
 Read as: apply the attached patch to the current build (v1.0) on a new branch. The patch's own title is "Preview Jubey shifts and illustrate starter cards"; it is committed as he sent it, and this note is a separate commit.
+
+**Prompt 16 (2026-11-29)**
+
+> Pull latest build and suggest quick enhancements
+
+Answered in the conversation with a list of seven, not stored here.
+
+**Prompt 17 (2026-11-29)**, answering that list
+
+> 1-3, 5,7
+
+The numbers refer to that list: 1 the blank box on the route screen, 2 the press shown on the board, 3 a shorter spawn log, 5 enemy tile identity, 7 deeper legs harder again. Item 4 (more card art) needs Anthony's drawings; item 6 (shift-destination hints) was not picked.
+
+**Prompt 18 (2026-11-30)**, with two attached files (uploaded as `d4bf3d21-attachment.txt` and `cf172fb7-attachment.txt`)
+
+> Gemini implementation brief for capture and workshop
+
+Read as: build the attached brief as v1.3, on top of v1.2 (still an open pull request), fitting its helper names to this build's source.
+
+- `docs/briefs/08-capture-and-workshop-refit-loop.txt`
+- `docs/briefs/08b-capture-and-workshop-drop-in-modules.txt`
+
+**Prompt 19 (2026-12-05)**, answering the cross-game appraisal, which ranked as item 2 "Deep Blue Sea's service record and save codes for Descent" and as item 3 Jubey's gear mastery for Twin Drakes
+
+> Do 2 and 3
+
+Read as: for Descent, item 2: carry Deep Blue Sea's service record (Record96) and save codes (SaveCode) into Descent as v1.4, on a new branch on top of v1.3, shaped to Descent's own content and look. Item 3 is a Twin Drakes build, done there.

@@ -488,3 +488,51 @@ h2 { font-size: 17px; font-weight: 600; margin: 0 0 8px; letter-spacing: 0.03em;
 .token.empty.shift-dest { display: grid; align-content: center; text-align: center; border: 2px dashed var(--gold); color: var(--gold); background: #28221a; font-size: 11px; }
 .shift-preview { margin: 8px 0; padding: 8px; border-left: 3px solid var(--gold); background: #28221a; font-size: 13px; line-height: 1.45; }
 .shift-preview .btn { margin: 6px 4px 0 0; }
+
+/* v1.2: enemy placeholder bands, press countdown on the board. */
+.token .uart.ph { height: 16px; flex: none; }
+.token .uart.ph svg { width: 100%; height: 100%; display: block; }
+@media (min-width: 720px) { .token .uart.ph { height: 22px; } }
+.presstag { position: absolute; left: 0; right: 0; top: 0; z-index: 1; white-space: nowrap; overflow: hidden; font-size: 7px; font-weight: 700; letter-spacing: 0.06em; text-align: center; background: #5a4418; color: var(--ivory); padding: 1px 0; }
+.presstag.due { background: var(--blood); animation: press-due 0.9s infinite; }
+@keyframes press-due { 50% { opacity: 0.65; } }
+@media (prefers-reduced-motion: reduce) { .presstag.due { animation: none; } }
+.token.press { border-color: #8a6a2a; background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(201, 150, 60, 0.18) 6px 9px); }
+.token.press.due { border-color: var(--blood); background-image: repeating-linear-gradient(135deg, transparent 0 5px, rgba(200, 70, 50, 0.32) 5px 9px); }
+.token.press .tn { margin-top: 9px; }
+.token.press .uart + .presstag + .tn, .token.press .uart ~ .tn { margin-top: 0; }
+@media (min-width: 720px) { .presstag { font-size: 9px; } }
+
+/* v1.3: workshop panel, scram tag, hardpoint badges on your frames. */
+.workshop .refit { border-top: 1px solid var(--line, #3a3426); padding-top: 6px; margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+.workshop .pair { display: flex; gap: 4px; }
+.workshop .pair > .btn { flex: 1; }
+.workshop p.small { font-size: 11px; margin: 2px 0; }
+.proxtag.scram { background: var(--blood); color: #fff; animation: press-due 0.9s infinite; }
+@media (prefers-reduced-motion: reduce) { .proxtag.scram { animation: none; } }
+.gearicons.hp { color: #9fe0d8; }
+.ver { font-size: 9px; letter-spacing: 0.1em; color: var(--muted, #8a8170); margin-left: 4px; }
+
+/* v1.4: service record and run codes */
+.record { margin-top: 8px; }
+.record p { margin: 0 0 4px; }
+.record b { color: var(--gold); font-weight: 600; }
+.packhead { margin: 10px 0 2px; }
+.codes h2 { margin: 0 0 6px; font-size: 16px; letter-spacing: 0.06em; }
+.codes .muted { margin: 4px 0; }
+.coderow { margin-bottom: 4px; }
+.codebox {
+  width: 100%;
+  margin-top: 6px;
+  background: var(--ink);
+  color: var(--ivory);
+  border: 1px solid var(--line);
+  padding: 8px;
+  font: 12px/1.3 ui-monospace, monospace;
+  word-break: break-all;
+  resize: vertical;
+}
+.codelabel { display: block; margin-top: 10px; }
+.coderead { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 6px; }
+.coderead p { margin: 0 0 6px; font-size: 14px; }
+.warn { color: var(--ochre); }

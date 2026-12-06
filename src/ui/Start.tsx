@@ -2,10 +2,12 @@ import { RULES } from "../game/data";
 import {
   type GameState,
 } from "../game/engine";
+import type { ServiceRecord } from "../game/record";
 
 import { newSeed, type Dispatch } from "./shared";
+import { Packages, RecordLine } from "./Record";
 
-export function Title({ state, dispatch }: { state: GameState; dispatch: Dispatch }) {
+export function Title({ record, dispatch, onCodes }: { record: ServiceRecord; dispatch: Dispatch; onCodes: () => void }) {
   return (
     <section className="panel hero">
       <h1>Mechanica Descent</h1>
@@ -16,12 +18,15 @@ export function Title({ state, dispatch }: { state: GameState; dispatch: Dispatc
       <button className="btn gold" onClick={() => dispatch({ type: "start", seed: newSeed() })}>
         Descend
       </button>
-      {state.best > 0 && <p className="muted">Deepest clean exit: room {state.best}.</p>}
+      <RecordLine record={record} />
+      <button className="btn mini ghost" onClick={onCodes}>
+        Have a run code?
+      </button>
     </section>
   );
 }
 
-export function Loadout({ dispatch }: { dispatch: Dispatch }) {
+export function Loadout({ state, record, dispatch }: { state: GameState; record: ServiceRecord; dispatch: Dispatch }) {
   return (
     <section className="panel">
       <h2>One thing to carry in</h2>
@@ -42,7 +47,9 @@ export function Loadout({ dispatch }: { dispatch: Dispatch }) {
           Lil Robobuddy
           <small>{RULES.buddyHp} HP. At the end of each fight it collects one wreck for you without raising Threat.</small>
         </button>
+        <Packages state={state} dispatch={dispatch} />
       </div>
+      <RecordLine record={record} />
     </section>
   );
 }

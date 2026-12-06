@@ -1,7 +1,11 @@
+import { runSummary, type ServiceRecord } from "../game/record";
+import { RecordLine } from "./Record";
 import { useState } from "react";
 import { nextLevel } from "../game/levels";
 import { CARDS, ENERGY_UP, HP_UP, RULES, VARIANTS, depthFor, label } from "../game/data";
-import { jubey, living, ITEMS, type GameState } from "../game/engine";
+import { GEAR, WS, jubey, living, ITEMS, type GameState } from "../game/engine";
+import { FRAME_FAULTS } from "../game/pilots-data";
+import type { WorkshopOp } from "../game/state";
 import { newSeed, pct, SHORT, CardView, type Dispatch } from "./shared";
 
 
@@ -131,6 +135,7 @@ export function Tech({ state, dispatch }: { state: GameState; dispatch: Dispatch
             )}
           </div>
         )}
+        <Workshop state={state} dispatch={dispatch} />
         {state.captives.map((c) => (
           <div key={c.id} className="offer">
             <div className="lane-label">IN CUSTODY · {c.label.toUpperCase()}</div>
@@ -171,8 +176,78 @@ export function Tech({ state, dispatch }: { state: GameState; dispatch: Dispatch
   );
 }
 
-export function End({ state, dispatch }: { state: GameState; dispatch: Dispatch }) {
+/** v1.3: refits for your frames, the salvaged-module stash, and one capture-rig upgrade. */
+function Workshop({ state, dispatch }: { state: GameState; dispatch: Dispatch }) {
+  const [open, setOpen] = useState(false);
+  const frames = WS.refitFrames(state);
+  const offer = state.rigOffer ? WS.RIG[state.rigOffer] : null;
+  if (!frames.length && !state.frameGear.length && !offer) return null;
+  const summary = [
+    frames.length ? `${frames.length} frame${frames.length > 1 ? "s" : ""}` : "",
+    state.frameGear.length ? `${state.frameGear.length} module${state.frameGear.length > 1 ? "s" : ""} in the stash` : "",
+    offer ? `on offer: ${offer.name}` : "",
+    frames.some((f) => f.retrievalTag) ? "LIVE CORE" : "",
+  ].filter(Boolean).join(" · ");
+  if (!open)
+    return (
+      <button className="btn" onClick={() => setOpen(true)}>
+        Workshop &amp; Refit Bay
+        <small>{summary}</small>
+      </button>
+    );
+  const go = (op: WorkshopOp, a: WS.WorkshopArgs) => dispatch({ type: "workshop", op, ...a });
+  const why = (op: WorkshopOp, a: WS.WorkshopArgs) => WS.workshopBlock(state, op, a);
+  const b = (key: string, op: WorkshopOp, a: WS.WorkshopArgs, name: string, detail: string) => {
+    const no = why(op, a);
+    return (
+      <button key={key} className="btn mini" disabled={!!no} onClick={() => go(op, a)}>
+        {name}
+        <small>{no && no !== "pick a frame and a module" ? `${detail} · ${no}` : detail}</small>
+      </button>
+    );
+  };
+  return (
+    <div className="offer workshop">
+      <button className="btn ghost mini" onClick={() => setOpen(false)}>
+        Close the workshop
+        <small>{summary}</small>
+      </button>
+      {state.frameGear.length > 0 ? (
+        <p className="muted small">
+          Stash:{" "}
+          {state.frameGear.map((g) => `${GEAR[g.id].name}${g.damaged ? " (loose: re-weld)" : ""} · ${WS.boltCost(g)} Scrap`).join(" · ")}
+        </p>
+      ) : (
+        <p className="muted small">Stash empty. Precision-strip restrained mechs, or salvage modules off wrecks, to fill it.</p>
+      )}
+      {frames.map((f) => (
+        <div key={f.uid} className="refit">
+          <div className="lane-label">
+            {WS.frameName(f).toUpperCase()} · {f.hp}/{f.maxHp} HP{f.armor ? ` · ARMOR ${f.armor}` : ""} · {f.hardpoints?.length ?? 0}/{RULES.hardpointMax} HARDPOINTS
+          </div>
+          {(f.hardpoints ?? []).map((h, i) => b(`u${i}`, "unbolt", { frame: f.uid, slot: i }, `Unbolt ${GEAR[h as keyof typeof GEAR].name}`, "Free: back to the stash."))}
+          {state.frameGear.map((g) => b(`b${g.uid}`, "bolt", { frame: f.uid, gear: g.uid }, `${g.damaged ? "Re-weld" : "Bolt on"} ${GEAR[g.id].name}`, `${WS.boltCost(g)} Scrap. ${GEAR[g.id].frame}`))}
+          {(f.faults ?? []).map((x) => (
+            <div key={x} className="pair">
+              {b(`o${x}`, "overhaul", { frame: f.uid, fault: x }, `Overhaul: ${FRAME_FAULTS[x].name}${f.juryRigged === x ? " (jury-rigged)" : ""}`, `${WS.overhaulCost(state, f)} Scrap + ${RULES.overhaulParts} Cockpit Part. Gone for good.`)}
+              {b(`j${x}`, "juryrig", { frame: f.uid, fault: x }, `Jury-rig: ${FRAME_FAULTS[x].name}`, `Free, once per Tech Stop: off for the next fight.${WS.juryRigRisky(state) ? ` ${Math.round(RULES.juryRigBackfire * 100)}% it shorts into a reactor fault.` : ""}`)}
+            </div>
+          ))}
+          {frames
+            .filter((d) => d.uid !== f.uid && d.kind === "frame" && f.kind === "frame")
+            .map((d) => b(`c${d.uid}`, "cannibalize", { frame: f.uid, donor: d.uid }, `Cannibalize the ${WS.frameName(d)}`, `${RULES.cannibalizeScrap} Scrap and that frame: every fault here cleared, +${RULES.cannibalizeHeal} HP.`))}
+          {f.retrievalTag && b("core", "core", { frame: f.uid }, "Scrap the transponder core", `${RULES.coreScrapCost} Scrap. The Recovery Predator homing on it loses the signal.`)}
+        </div>
+      ))}
+      {offer && b("rig", "rig", { upgrade: state.rigOffer! }, `Rig upgrade: ${offer.name} · ${offer.price} Scrap`, offer.text)}
+      {state.rigUpgrades.length > 0 && <p className="muted small">Rig: {state.rigUpgrades.map((id) => WS.RIG[id].name).join(", ")}.</p>}
+    </div>
+  );
+}
+
+export function End({ state, record, dispatch }: { state: GameState; record: ServiceRecord; dispatch: Dispatch }) {
   const win = state.phase === "win";
+  const memory = runSummary(state);
   return (
     <section className="panel hero">
       <h1>{win ? "Clean" : "Still"}</h1>
@@ -184,8 +259,10 @@ export function End({ state, dispatch }: { state: GameState; dispatch: Dispatch 
       <p className="muted">
         {state.tally.kills} kills · {state.tally.cards} cards played · {state.tally.salvaged} wrecks stripped · {state.tally.decons} Decon
         {state.tally.decons === 1 ? "" : "s"} · seed {state.seed}
-        {state.best ? ` · deepest clean exit: room ${state.best}` : ""}
       </p>
+      {memory.beaten.length > 0 && <p className="muted">Guardians beaten this run: {[...new Set(memory.beaten)].join(", ")}.</p>}
+      {memory.lostTo && <p className="muted">{memory.lostTo} held the corridor. It will remember.</p>}
+      <RecordLine record={record} />
       <button className="btn gold" onClick={() => dispatch({ type: "start", seed: newSeed() })}>
         Descend again
       </button>

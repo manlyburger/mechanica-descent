@@ -5,7 +5,7 @@
 // picks it up with no code change, and the placeholder disappears. Card ids
 // are the keys of CARDS in src/game/data.ts. Unit portraits work the same
 // way in src/art/units/<unit kind>.png (keys of UNITS); a tile shows one only
-// when a drawing is there.
+// when a drawing is there (enemy tiles get a placeholder band until then).
 //
 // Art boxes are 5:3 (wider than tall). Anything close to that crops cleanly;
 // the image is centred and cropped to fill.
@@ -144,11 +144,82 @@ export function CardArt({ id }: { id: CardId }) {
   return <span className="art">{url ? <img src={url} alt="" draggable={false} /> : <PlaceholderArt id={id} />}</span>;
 }
 
-export function UnitArt({ kind }: { kind: UnitKind }) {
+/**
+ * v1.2: enemy tiles get a placeholder band until a drawing goes in
+ * src/art/units: a family colour and a small silhouette, so a Scout reads
+ * differently from a Gunner at a glance. Friendly tiles stay plain.
+ */
+type Family = "basic" | "heavy" | "infested" | "drone" | "rare" | "hunter" | "nightmare";
+const FAMILY: Partial<Record<UnitKind, Family>> = {
+  light: "basic", scout: "basic", gunner: "basic", shieldmech: "basic", mortar: "basic", rifleman: "basic",
+  lvl2: "heavy", powered: "heavy", frame: "heavy",
+  infested: "infested", zombie: "infested", deadframe: "infested", patient: "infested",
+  drone: "drone", mimic: "drone",
+  hunter: "hunter", tracker: "hunter", predator: "hunter",
+  nightmare: "nightmare", casket: "nightmare",
+};
+const FAMILY_TONE: Record<Family, [string, string]> = {
+  basic: ["#3a2a18", "#d6a85a"],
+  heavy: ["#3a1f16", "#e08a5a"],
+  infested: ["#2a1410", "#b8584a"],
+  drone: ["#1d2626", "#8fbfb8"],
+  rare: ["#28203a", "#b9a0e0"],
+  hunter: ["#2a2412", "#e0c860"],
+  nightmare: ["#2a0e0e", "#d04040"],
+};
+
+/** Silhouettes in a 100 x 30 box: a body, then what sets the kind apart. */
+function Silhouette({ kind, fam, c }: { kind: UnitKind; fam: Family; c: string }) {
+  const f = { fill: c };
+  const s = { stroke: c, strokeWidth: 2.5, fill: "none", strokeLinecap: "round" as const };
+  const torso = <path {...f} d="M42 8h16l2 12H40z" />;
+  const legs = <path {...s} d="M45 20l-3 9M55 20l3 9" />;
+  switch (kind) {
+    case "light":
+      return <g>{torso}{legs}<path {...s} d="M58 13h14" /></g>;
+    case "scout":
+      return <g><path {...f} d="M45 9h10l2 10H43z" /><path {...s} d="M47 19l-4 10M53 19l4 10M55 9l6-7M61 2h3" /></g>;
+    case "gunner":
+      return <g>{torso}{legs}<path {...s} strokeWidth="4" d="M60 12h22M60 16h18" /></g>;
+    case "shieldmech":
+      return <g>{torso}{legs}<path {...f} d="M24 5h10v22H24z" opacity="0.9" /></g>;
+    case "mortar":
+      return <g>{torso}{legs}<path {...s} strokeWidth="4" d="M56 10l12-8" /></g>;
+    case "rifleman":
+      return <g>{torso}{legs}<path {...s} d="M58 12l20-4" /></g>;
+    case "lvl2":
+    case "powered":
+      return <g><path {...f} d="M36 5h28l3 16H33z" /><path {...s} strokeWidth="3.5" d="M42 21l-4 8M58 21l4 8M67 10h12M33 10H21" /></g>;
+    case "drone":
+    case "mimic":
+      return <g><circle {...f} cx="50" cy="16" r="5" /><path {...s} d="M36 9h10M54 9h10M41 9v5M59 9v5" /></g>;
+    case "infested":
+      return <g>{torso}{legs}<path {...s} d="M40 12c-6 2-8 8-14 8M60 10c6 0 8-6 14-6M58 20c4 4 8 4 12 8" /></g>;
+    case "zombie":
+    case "deadframe":
+      return <g><path {...f} d="M44 11h16l1 11H41z" transform="rotate(14 50 16)" /><path {...s} d="M45 22l-5 7M56 22l1 7M61 14l9 8" /></g>;
+  }
+  if (fam === "hunter") return <g><path {...f} d="M38 12l12-6l12 6l-4 8H42z" /><path {...s} d="M42 20l-6 9M58 20l6 9M30 12h6M64 12h6" /></g>;
+  if (fam === "nightmare") return <g><path {...s} d="M30 16c8-12 32-12 40 0c-8 12-32 12-40 0z" /><circle {...f} cx="50" cy="16" r="4" /></g>;
+  return <g>{torso}{legs}</g>;
+}
+
+export function UnitArt({ kind, enemy }: { kind: UnitKind; enemy?: boolean }) {
   const url = unitArtUrl(kind);
-  return url ? (
-    <span className="uart">
-      <img src={url} alt="" draggable={false} />
+  if (url)
+    return (
+      <span className="uart">
+        <img src={url} alt="" draggable={false} />
+      </span>
+    );
+  if (!enemy) return null;
+  const fam = FAMILY[kind] ?? "rare";
+  const [bg, fg] = FAMILY_TONE[fam];
+  return (
+    <span className="uart ph" aria-hidden="true">
+      <svg viewBox="0 0 100 30" preserveAspectRatio="xMidYMid meet" style={{ background: bg }}>
+        <Silhouette kind={kind} fam={fam} c={fg} />
+      </svg>
     </span>
-  ) : null;
+  );
 }

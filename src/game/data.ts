@@ -123,6 +123,10 @@ export const RULES = {
   mineDamage: 2,
   buddyHp: 2,
   lootboxScrap: 1,
+  // v1.4 service record packages (TENTATIVE: names, unlocks and contents are first guesses)
+  satchelScrap: 2, // Salvor's Satchel: Scrap Shepherd + this much Scrap
+  wardenScrap: 2, // Warden's Kit: Clampjaw Drone + Industrial Lockbands + this much Scrap
+  veteranHp: 1, // Veteran's Rig: +this much Jubey max HP
 
   // ---- Salvage, Threat, Madness, Teeth ----
   salvageScrap: 1,
@@ -385,6 +389,29 @@ export const RULES = {
   // ---- v1.0: dungeon levels (TENTATIVE numbers) ----
   guardians: true, // the last room of each level holds its guardian in place of the pack
   guardianHpPerCycle: 3, // levels 5+ repeat the list; each repeat adds this to the guardian's HP
+  // ---- v1.3: capture and workshop refit loop (Anthony's brief; numbers as given) ----
+  scramFuse: 2, // turns before a restrained heavy, stalker, guardian or Kilnheart blows its core
+  scramBlast: 3, // damage to everything within 1 column when it does
+  defuseEnergy: 1,
+  towEnergy: 1, // taken from the next fight's first turn; 0 with a Recovery or Technician in the crew
+  hardpointMax: 2,
+  rewelScrap: 1, // a hardpoint knocked loose goes back on for this
+  hardpointKnockMinDmg: 3,
+  hardpointKnockChance: 0.2,
+  overhaulScrap: 3,
+  overhaulParts: 1,
+  cannibalizeScrap: 1,
+  cannibalizeHeal: 3,
+  juryRigSkill: 6, // crew Skill for a jury-rig without a Technician
+  juryRigSafeSkill: 8, // at or above this, a jury-rig never backfires
+  juryRigBackfire: 0.25,
+  heavyClampHp: 3,
+  faradayTapBonus: 0.15,
+  precisionPartMult: 2,
+  coreScrapCost: 2, // TENTATIVE (not in the brief): scrapping a towed guardian's or stalker's transponder core
+  frameMissileCooldown: 2, // a bolted missile pod fires every 3rd turn
+  guardianPackFrom: 2, // v1.2: from this level on, part of the room's pack fights alongside the guardian
+  guardianPackJoin: 2, // v1.2: how many of the pack's mechs join (0 = v1.0, guardian replaces the pack)
   guardianScrap: 2, // paid when the guardian goes down; the next reward also shows one rare card
   pressEvery: 3, // Fabrication Floor: the press slams on turns 3, 6, 9 ...
   pressDamage: 2,

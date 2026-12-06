@@ -171,8 +171,10 @@ export function spawnStalker(state: GameState, s: Stalker): Unit | undefined {
     stalkerId: s.id,
     gear: s.gear.map((g) => makeGear(state, g)),
     gearRolled: true,
-    note: `level ${s.level} stalker${s.refits ? ", refitted" : ""}`,
+    note: `level ${s.level} stalker${s.refits ? ", refitted" : ""}${s.homing ? ", homing on your towed frame" : ""}`,
   });
+  if (s.gear.includes("reactiveplate")) u.armor += 1; // v1.3: same as a rolled plate
+
   s.state = "engaged";
   s.seen = true;
   s.fought = true;

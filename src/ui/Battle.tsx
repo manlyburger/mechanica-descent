@@ -18,7 +18,7 @@ import {
 } from "../game/engine";
 
 import { shiftPreview } from "./shiftPreview";
-import { statusLines, Token } from "./Token";
+import { pressTag, statusLines, Token } from "./Token";
 import { pct, CardView, type Dispatch } from "./shared";
 
 export type Pending = { cmd: Command } | null;
@@ -109,7 +109,14 @@ export function Battle({ state, dispatch }: { state: GameState; dispatch: Dispat
         if (!u && !isEnemy && destination === i) {
           return <span key={i} className="token empty shift-dest">Shift to<br />col {i + 1}</span>;
         }
-        if (!u) return <button key={i} className={`token empty ${isEnemy && sel && targets === "column" ? "target" : ""}`} onClick={() => tapEmpty(i)} aria-label="empty column" />;
+        if (!u) {
+          const pt = pressTag(state, i);
+          return (
+            <button key={i} className={`token empty ${isEnemy && sel && targets === "column" ? "target" : ""}${pt ? ` press${pt.due ? " due" : ""}` : ""}`} onClick={() => tapEmpty(i)} aria-label={pt ? `empty column, ${pt.due ? "press slams this turn" : pt.text.slice(2).toLowerCase()}` : "empty column"}>
+              {pt && <div className={`presstag${pt.due ? " due" : ""}`}>{pt.text}</div>}
+            </button>
+          );
+        }
         return <Token key={u.uid} unit={u} state={state} target={glow(u)} open={inspect === u.uid} onClick={() => tapUnit(u)} />;
       })}
     </div>

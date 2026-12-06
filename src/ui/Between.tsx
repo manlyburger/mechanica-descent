@@ -1,3 +1,5 @@
+import { runSummary, type ServiceRecord } from "../game/record";
+import { RecordLine } from "./Record";
 import { useState } from "react";
 import { nextLevel } from "../game/levels";
 import { CARDS, ENERGY_UP, HP_UP, RULES, VARIANTS, depthFor, label } from "../game/data";
@@ -243,8 +245,9 @@ function Workshop({ state, dispatch }: { state: GameState; dispatch: Dispatch })
   );
 }
 
-export function End({ state, dispatch }: { state: GameState; dispatch: Dispatch }) {
+export function End({ state, record, dispatch }: { state: GameState; record: ServiceRecord; dispatch: Dispatch }) {
   const win = state.phase === "win";
+  const memory = runSummary(state);
   return (
     <section className="panel hero">
       <h1>{win ? "Clean" : "Still"}</h1>
@@ -256,8 +259,10 @@ export function End({ state, dispatch }: { state: GameState; dispatch: Dispatch 
       <p className="muted">
         {state.tally.kills} kills · {state.tally.cards} cards played · {state.tally.salvaged} wrecks stripped · {state.tally.decons} Decon
         {state.tally.decons === 1 ? "" : "s"} · seed {state.seed}
-        {state.best ? ` · deepest clean exit: room ${state.best}` : ""}
       </p>
+      {memory.beaten.length > 0 && <p className="muted">Guardians beaten this run: {[...new Set(memory.beaten)].join(", ")}.</p>}
+      {memory.lostTo && <p className="muted">{memory.lostTo} held the corridor. It will remember.</p>}
+      <RecordLine record={record} />
       <button className="btn gold" onClick={() => dispatch({ type: "start", seed: newSeed() })}>
         Descend again
       </button>

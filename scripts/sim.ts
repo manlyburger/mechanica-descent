@@ -1,6 +1,10 @@
 // Balance sim: npm run sim [runs]
 import { CAREFUL, GREEDY, PASSIVE, playRun, type BotStyle } from "../src/game/bot.ts";
 import { RULES } from "../src/game/data.ts";
+import { blankRecord } from "../src/game/record.ts";
+
+// v1.4: a record with every package open, for the package rows.
+const OPEN = { ...blankRecord(), runs: 3, clean: 1, deepestLevel: 2, deepestRoom: 6, bestRoom: 4, custody: 1 };
 
 const N = Number(process.argv[2] ?? 2000);
 const D = RULES.deconEvery;
@@ -9,6 +13,9 @@ const styles: [string, BotStyle][] = [
   ["careful + Shabby Lootbox", { ...CAREFUL, loadout: "lootbox" }],
   ["careful + AM Mine", { ...CAREFUL, loadout: "mine" }],
   ["careful + Lil Robobuddy", CAREFUL],
+  ["careful + Salvor's Satchel (v1.4)", { ...CAREFUL, loadout: "satchel", record: OPEN }],
+  ["careful + Warden's Kit (v1.4)", { ...CAREFUL, loadout: "warden", record: OPEN }],
+  ["careful + Veteran's Rig (v1.4)", { ...CAREFUL, loadout: "veteran", record: OPEN }],
   ["careful, old cards only (no machines)", { ...CAREFUL, machines: false }],
   ["greedy: red hall, strips everything", GREEDY],
   ["careful, goes deeper once (2 legs)", { ...CAREFUL, legs: 2 }],

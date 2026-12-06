@@ -1,4 +1,4 @@
-# Mechanica Descent — build notes (v1.3)
+# Mechanica Descent — build notes (v1.4)
 
 Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs mark TUNE LATER is a field in `RULES`.
 
@@ -33,7 +33,77 @@ Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs 
 | `src/ui/art.tsx`, `src/art/` | v1.0 card art: placeholders, and drop-in pictures from `src/art/cards` and `src/art/units` |
 | `src/ui/shiftPreview.ts` | v1.1 what a shift of Jubey would change, read from the plans already announced |
 | `src/game/workshop.ts` | v1.3 capture and workshop refit loop: scram fuses, towing and precision strips, hardpoints, the Tech Stop workshop, capture-rig upgrades |
-| `src/game/tests/` | 464 tests: the briefs' scenarios, invariants under random play, save/reload |
+| `src/game/record.ts`, `src/game/record-text.ts` | v1.4 service record: what carries between runs, the starting packages it opens, and the guardians' memory lines |
+| `src/game/savecode.ts` | v1.4 run codes: a run, a seed or the record packed into text and back |
+| `src/ui/Record.tsx`, `src/ui/Codes.tsx` | v1.4 the record on the title, loadout and end screens; the codes panel |
+| `src/game/tests/` | 485 tests: the briefs' scenarios, invariants under random play, save/reload |
+
+## What v1.4 adds
+
+Prompt 19. Two systems carried over from Deep Blue Sea, picked from the Dec 5 cross-game appraisal: its service record (Record96, update 96) and its save codes (SaveCode, update 107). Both were written in Deep Blue Sea as plain functions over plain data, so the logic came across nearly as is. What they record, unlock and show was reshaped to Descent: levels, guardians, custody and the loadout.
+
+### Service record
+
+- **What it keeps,** in this browser only (`mechanica-descent-record`): runs, clean exits, losses, deepest room, deepest clean exit, deepest level, Decon Bays used, machines and pilots taken into custody, and for each guardian how often you met it, beat it and lost to it, and how the last meeting went.
+- **When it counts:** when a run ends (walk out clean, or the rig goes down). Each run has an id and counts once, so reloading the end screen or loading the same run twice adds nothing. A run you start over without finishing is not recorded.
+- **Shown** on the title screen, under the loadout picks, and on the end screen (with the guardians beaten that run, or the one that held the corridor).
+- **An older save's "deepest clean exit"** seeds a blank record once, so a v1.3 player keeps what they earned (it counts as one clean run).
+
+### Starting packages
+
+The loadout screen keeps its three picks and adds three more from the record. As in Deep Blue Sea, a package trades and never adds: it takes the place of the Lootbox, the Mine or the Robobuddy. It is still one thing to carry in.
+
+| Package | Opens when | You carry in |
+| --- | --- | --- |
+| Salvor's Satchel | You reach Level 2 | A Scrap Shepherd card and 2 Scrap to wake it |
+| Warden's Kit | You take anything into custody | A Clampjaw Drone, Industrial Lockbands and 2 Scrap |
+| Veteran's Rig | You walk out clean once | Jubey starts with 1 more max HP |
+
+Locked ones show greyed, with what opens them. The numbers are `satchelScrap`, `wardenScrap` and `veteranHp` in `RULES`.
+
+### Guardians remember
+
+The first time a run reaches a guardian you have met before, the log shows one line about your last meeting: one for a guardian you beat, one for a guardian that ended your run. Eight lines in all, in `record-text.ts`. The lines describe the machine (a fresh weld, a counter that reads one higher), not a voice, so they claim nothing about who is inside. The guardian's stats and behavior do not change.
+
+### Run codes
+
+The **codes** button in the header opens the panel (the title screen also has "Have a run code?"):
+
+- **Copy this run's code:** the whole run, packed into text (`MDX1.g.<length>.<gzip, base64>`, or `MDX1.j.` where the browser can't compress). Paste it on the iPad or the desktop to carry on, or send it to someone to play from the same spot. A run is a few thousand characters (about 3,000 at the start, 6,000 by room 4); a seed code is about 60.
+- **Copy seed:** a short code that starts the same seed fresh, from the loadout. For "try this one".
+- **Copy your service record:** to carry the record to another device.
+- **Paste a code:** found anywhere in a pasted message, even wrapped across lines. It says what it is before it loads ("A run in room 6, Level 2, Jubey 4/5 HP"). A cut-short code says how much is missing; a damaged, foreign or newer-version code says so in words.
+
+### Checked against Deep Blue Sea's known problems
+
+Deep Blue Sea 107 could overwrite your own run when you loaded someone else's code. Here, loading a run or a seed while you are in a run keeps yours aside (`mechanica-descent-v11-aside`), says so before you load, and **Back to my run** puts it back. Loading a record keeps your old record aside the same way. Deep Blue Sea's decoder also threw raw browser errors on a bad code; this one names the problem.
+
+### Readings I had to choose
+
+- **Where the record lives:** outside the run's save, per browser, as in Deep Blue Sea. The record code is how it moves to another device.
+- **A run loaded from a code counts on your record when it ends.** This is the iPad-to-desktop case. It also means a friend's run you finish counts for you. Say if a shared run should not count.
+- **Back to my run discards the run from the code.** There is one aside slot, not a list.
+- **A guardian met on a deeper repeat of its level** (Lower Fabrication Floor and so on) is the same guardian for the record.
+- **Dying to a guardian** means the run ended in its room with it still standing. Dying to its escort counts the same.
+- **No version bump:** every new save field is optional, so the save key stays `mechanica-descent-v11` and v1.3 saves load unchanged.
+
+### Balance
+
+`npm run sim 1000`, careful bot, first Decon reached:
+
+| Pick | v1.4 |
+| --- | --- |
+| Shabby Lootbox / AM Mine / Lil Robobuddy | 62% / 66% / 70% (unchanged) |
+| Salvor's Satchel | 71% |
+| Warden's Kit | 58% (the bot rarely captures, so the Clampjaw mostly sits) |
+| Veteran's Rig | 67% |
+
+All three sit inside the old picks' range, which is what "trade, never add" was for.
+
+### Checked
+
+- 485 tests pass (21 new in `v14.test.ts`): each package's unlock and contents, locked packages refused, the old picks unchanged by a record, a run applied once, dying in a guardian's room, a damaged record cleaned, the old best seeding the record, the guardian line shown once with the guardian unchanged, a run surviving the trip through a code exactly and playing on the same way, a code found in a wrapped message, cut-short, damaged, foreign and newer-version codes, browsers without compression, seed and record codes.
+- `npm run build` passes. The title, loadout, end and codes screens were rendered to text in a test; **not looked at in a browser.**
 
 ## What v1.3 adds
 
@@ -906,3 +976,9 @@ Read as: build the attached brief as v1.3, on top of v1.2 (still an open pull re
 
 - `docs/briefs/08-capture-and-workshop-refit-loop.txt`
 - `docs/briefs/08b-capture-and-workshop-drop-in-modules.txt`
+
+**Prompt 19 (2026-12-05)**, answering the cross-game appraisal, which ranked as item 2 "Deep Blue Sea's service record and save codes for Descent" and as item 3 Jubey's gear mastery for Twin Drakes
+
+> Do 2 and 3
+
+Read as: for Descent, item 2: carry Deep Blue Sea's service record (Record96) and save codes (SaveCode) into Descent as v1.4, on a new branch on top of v1.3, shaped to Descent's own content and look. Item 3 is a Twin Drakes build, done there.

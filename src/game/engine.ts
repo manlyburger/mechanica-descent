@@ -67,7 +67,9 @@ import { burnImmune, rollRigOffer, tickScram, workshopActions, workshopFightEnd,
 import { isGuardianRoom, levelFightStart, levelFor, levelRoomStart, levelTurnEnd, levelWeight, newLevelState, settleGuardian, spawnGuardian } from "./levels";
 import { newNm, nmFightStart, nmNavigationToll, nmOp, nmOpBlock, nmPackTweaks, nmRoomStart, nmTryOpen, schedule as nmSchedule, type NmOp, type NmRoomId } from "./nightmare";
 
+import { isPack, runMeta } from "./record";
 export { SAVE_VERSION, createGame } from "./state";
+export * as REC from "./record";
 export { GEAR, gearLine, discoveryChance } from "./gear";
 export * as RC from "./recovery";
 export * as ST from "./stalkers";
@@ -673,6 +675,7 @@ function checkClear(state: GameState) {
     state.custody.push({ id: "pin-" + pin.pilot, kind: "capsule", pilot: pin.pilot, person: true, label: `${CALLSIGN[pin.role as Role] ?? "The"}'s pilot, pinned in the wreck`, bands: 0, hp: 1, tapped: true });
   }
   state.pinned = [];
+  state.tally.custody = (state.tally.custody ?? 0) + state.custody.length; // v1.4 service record
   endFight(state);
   resolveStalkers(state);
   if (recoveryAvailable(state)) return openRecoveryScreen(state);
@@ -835,6 +838,9 @@ export function reduce(prev: GameState, action: Action): GameState {
     const fresh = createGame(action.seed ?? prev.seed);
     fresh.best = prev.best ?? 0;
     fresh.lastAction = "start";
+    // v1.4: the run keeps a read-only copy of the service record it was started with.
+    fresh.runId = action.runId ?? `seed:${fresh.seed}`;
+    fresh.meta = runMeta(action.record);
     for (const id of STARTING_DECK) addCard(fresh, id);
     initRoster(fresh);
     fresh.phase = "loadout";
@@ -847,7 +853,21 @@ export function reduce(prev: GameState, action: Action): GameState {
   switch (action.type) {
     case "loadout": {
       if (state.phase !== "loadout") break;
-      if (action.pick === "lootbox") {
+      if (isPack(action.pick) && !state.meta?.packs.includes(action.pick)) break; // locked: the screen never offers it
+      if (state.meta) state.meta.pick = action.pick;
+      if (action.pick === "satchel") {
+        addCard(state, "SHEPHERD");
+        state.scrap += RULES.satchelScrap;
+        log(state, `Salvor's Satchel: a Scrap Shepherd and ${RULES.satchelScrap} Scrap.`);
+      } else if (action.pick === "warden") {
+        addCard(state, "CLAMPJAW");
+        addCard(state, "LOCKBANDS");
+        state.scrap += RULES.wardenScrap;
+        log(state, `Warden's Kit: a Clampjaw Drone, Industrial Lockbands and ${RULES.wardenScrap} Scrap.`);
+      } else if (action.pick === "veteran") {
+        state.jubeyMax += RULES.veteranHp;
+        log(state, `Veteran's Rig: Jubey max HP ${state.jubeyMax}.`);
+      } else if (action.pick === "lootbox") {
         const id = pick(state, LOOTBOX_POOL);
         addCard(state, id);
         state.scrap += RULES.lootboxScrap;
@@ -855,7 +875,7 @@ export function reduce(prev: GameState, action: Action): GameState {
       } else if (action.pick === "mine") {
         state.loadoutAd.push("MINE");
         log(state, "AM Mine clipped to the rig. It will place itself.");
-      } else {
+      } else if (action.pick === "buddy") {
         spawn(state, "jubey", "friendly", 2);
         spawn(state, "robobuddy", "friendly", 3);
         state.buddy = { status: "active", penalty: false, rebuilt: 0, deaths: 0 };
@@ -1106,6 +1126,7 @@ export function legalActions(state: GameState): Action[] {
       break;
     case "loadout":
       for (const p of ["lootbox", "mine", "buddy"] as const) out.push({ type: "loadout", pick: p });
+      for (const p of state.meta?.packs ?? []) out.push({ type: "loadout", pick: p });
       break;
     case "route":
       out.push({ type: "pickPath", risky: false }, { type: "pickPath", risky: true });

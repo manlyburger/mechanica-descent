@@ -1,12 +1,15 @@
 // A heuristic player for the balance sim, and a random player for the fuzz test.
 // The heuristic bot is a decent-but-not-clever pilot: its results are a floor.
 
+import type { LoadoutPick, ServiceRecord } from "./record";
 import * as WS from "./workshop";
 import { CARDS, ENERGY_UP, HP_UP, RULES, hasTag, type CardId } from "./data";
 import { allies, enemyHitChance, eventView, jubey, legalActions, living, reduce, type Action, type GameState } from "./engine";
 
 export interface BotStyle {
-  loadout: "lootbox" | "mine" | "buddy";
+  loadout: LoadoutPick;
+  /** v1.4: the service record a run starts with (packages need it). */
+  record?: ServiceRecord;
   risky: boolean;
   /** Strip wrecks while Threat stays under this. 0 = never salvage. */
   salvageUnderThreat: number;
@@ -261,7 +264,7 @@ function step(s: GameState, a: Action): GameState {
 }
 
 export function playRun(seed: number, style: BotStyle, maxSteps = 6000): RunResult {
-  let s = reduce({ seed, best: 0 } as GameState, { type: "start", seed });
+  let s = reduce({ seed, best: 0 } as GameState, { type: "start", seed, record: style.record });
   let steps = 0;
   let stall = 0;
   while (s.phase !== "win" && s.phase !== "dead" && steps++ < maxSteps) {

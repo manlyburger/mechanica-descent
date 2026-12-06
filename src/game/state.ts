@@ -1,6 +1,7 @@
 import { newNm, type NmState } from "./nightmare";
 import { newLevelState, type LevelState } from "./levels";
 import type { CustodyItem } from "./capture";
+import type { LoadoutPick, RunMeta, ServiceRecord } from "./record";
 import { RULES, type CardId, type ChoiceId, type Phase, type Side, type UnitKind } from "./data";
 
 export const SAVE_VERSION = 11;
@@ -508,12 +509,19 @@ export interface GameState {
   choiceShown: ChoiceId[];
 
   best: number;
-  tally: { kills: number; cards: number; salvaged: number; decons: number };
+  /** v1.3.x tally; v1.4 adds custody (machines and pilots taken into custody). */
+  tally: { kills: number; cards: number; salvaged: number; decons: number; custody?: number };
+  /** v1.4: this run's id, so the service record counts it once. */
+  runId?: string;
+  /** v1.4: what this run keeps from the service record it was started with. */
+  meta?: RunMeta;
+  /** v1.4: the run was loaded from a run code. */
+  fromCode?: boolean;
 }
 
 export type Action =
-  | { type: "start"; seed?: number }
-  | { type: "loadout"; pick: "lootbox" | "mine" | "buddy" }
+  | { type: "start"; seed?: number; runId?: string; record?: ServiceRecord }
+  | { type: "loadout"; pick: LoadoutPick }
   | { type: "pickPath"; risky: boolean }
   | { type: "event"; option: string }
   | { type: "play"; uid: string; targetId?: string; slot?: number }

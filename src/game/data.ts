@@ -123,6 +123,10 @@ export const RULES = {
   mineDamage: 2,
   buddyHp: 2,
   lootboxScrap: 1,
+  // v1.4 service record packages (TENTATIVE: names, unlocks and contents are first guesses)
+  satchelScrap: 2, // Salvor's Satchel: Scrap Shepherd + this much Scrap
+  wardenScrap: 2, // Warden's Kit: Clampjaw Drone + Industrial Lockbands + this much Scrap
+  veteranHp: 1, // Veteran's Rig: +this much Jubey max HP
 
   // ---- Salvage, Threat, Madness, Teeth ----
   salvageScrap: 1,

@@ -26,10 +26,12 @@ export const GREEDY: BotStyle = { loadout: "buddy", risky: true, salvageUnderThr
 export const PASSIVE: BotStyle = { loadout: "lootbox", risky: false, salvageUnderThreat: 0, bold: false, legs: 1, machines: false };
 
 const REWARD_ORDER: CardId[] = [
-  "SLUG", "HOOK", "BUILDER", "BURST", "JACK", "LEECH", "SHEPHERD", "WALKER", "FLUSH", "FOAM", "PLATE", "POSSUM", "GUNNEST",
-  "WARFRAME", "WELDER", "CELL", "COFFIN", "WEDGE", "CLAMPJAW", "LOCKBANDS", "BULKHEAD", "FLARE", "SERVO", "REFLEX", "STRIP", "QUIET", "POD", "MEMTAP", "BEACON",
+  "SLUG", "MT_RACK", "MT_CANNON", "HOOK", "MT_ROCKET", "BUILDER", "BURST", "MT_BURST", "JACK", "MT_DISABLER", "LEECH", "SHEPHERD", "MT_GRIP",
+  "WALKER", "FLUSH", "MT_CHAINSAW", "FOAM", "MT_PLUME", "PLATE", "MT_NAILS", "MT_COVER", "POSSUM", "GUNNEST", "MT_WING",
+  "WARFRAME", "WELDER", "MT_BARREL", "CELL", "COFFIN", "MT_DISARM", "WEDGE", "CLAMPJAW", "LOCKBANDS", "BULKHEAD", "MT_TRIANG", "FLARE",
+  "MT_COMMIT", "SERVO", "MT_BLITZ", "REFLEX", "MT_WATCH", "STRIP", "MT_MAGNET", "QUIET", "POD", "MEMTAP", "BEACON",
 ];
-const MACHINE_CARDS: CardId[] = ["CLAMPJAW", "POD", "LOCKBANDS", "WEDGE", "MEMTAP", "BUILDER", "JACK", "SHEPHERD", "WALKER", "POSSUM", "GUNNEST", "WARFRAME", "BULKHEAD", "LEECH", "SERVO", "HAND", "BEACON"];
+const MACHINE_CARDS: CardId[] = ["MT_WING", "CLAMPJAW", "POD", "LOCKBANDS", "WEDGE", "MEMTAP", "BUILDER", "JACK", "SHEPHERD", "WALKER", "POSSUM", "GUNNEST", "WARFRAME", "BULKHEAD", "LEECH", "SERVO", "HAND", "BEACON"];
 
 // Safest-first and boldest-first option orders per event.
 const SAFE: Record<string, string[]> = {
@@ -166,6 +168,28 @@ function combatMove(s: GameState, style: BotStyle): Action {
         else if (t && t.side === "friendly" && t.hp <= t.maxHp - 2 && t.kind !== "warframe") consider(a, 8);
         break;
       case "BADGE": if (foes.some((e) => e.kind === "drone")) consider(a, 14); break;
+      // v1.5: the MT set
+      case "MT_RACK": if (t === prime) consider(a, 58); break;
+      case "MT_BORROWED": if (t === prime) consider(a, 59); break;
+      case "MT_DISCHARGE": consider(a, 60); break;
+      case "MT_ROCKET": if (t === prime && !(Math.abs(t.slot - j.slot) <= 1 && j.hp <= RULES.mtRocketBackblast + 1)) consider(a, 49); break;
+      case "MT_CANNON": if (t === prime && prime.hp >= 3) consider(a, 47); break;
+      case "MT_BURST": if (t === prime) consider(a, 45); break;
+      case "MT_CHAINSAW": if (t === prime || (t && t.hp <= RULES.mtSawBase + RULES.mtSawRev * (s.mt?.saws ?? 0))) consider(a, 44 + (s.mt?.saws ?? 0)); break;
+      case "MT_GRIP": if (t === prime || (t && t.plan?.type === "attack")) consider(a, 43); break;
+      case "MT_DISABLER": consider(a, foes.length >= 2 ? 47 : 35); break;
+      case "MT_PLUME": if (t && foes.filter((e) => Math.abs(e.slot - t.slot) <= 1).length >= 2) consider(a, 50); else if (t === prime) consider(a, 30); break;
+      case "MT_BARREL": if (t && t.plan?.type === "attack" && t.atk >= 2) consider(a, 56); break;
+      case "MT_DISARM": if (t && t.plan?.type === "attack" && t.plan.targetUid === j.uid) consider(a, 57); else if (t) consider(a, 20); break;
+      case "MT_NAILS": if (s.stripped === 0 && threat >= 2) consider(a, 62); break;
+      case "MT_COVER": if (threat >= 2) consider(a, 60); else if (threat > 0) consider(a, 6); break;
+      case "MT_COMMIT": if (s.energy >= 2 && s.hand.some((c) => CARDS[c.id].cats.includes("Attack") && c.uid !== card.uid)) consider(a, 51); break;
+      case "MT_BLITZ": if (threat >= 2) consider(a, 40); break;
+      case "MT_TRIANG": if (t === prime && s.hand.filter((c) => CARDS[c.id].cats.includes("Attack")).length >= 2) consider(a, 50); break;
+      case "MT_WATCH": if (a.slot === prime.slot) consider(a, 46); break;
+      case "MT_MAGNET": if (s.lvl.press && a.slot === s.lvl.press.col && s.lvl.press.at === s.turn) consider(a, 55); break;
+      case "MT_TUBE": if (s.energy >= 2) consider(a, 30); break;
+      case "MT_WING": consider(a, s.turn <= 2 ? 80 : 25); break;
       case "HALLWAY": if (style.bold && j.hp >= 4) consider(a, 9); break;
       default: void def; break;
     }

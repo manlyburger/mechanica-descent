@@ -15,6 +15,7 @@
 //
 // TENTATIVE: which kinds move, and how far, is a placeholder pick.
 
+import { mtCannotWalk } from "./mt";
 import { RULES, label, type UnitKind } from "./data";
 import { is, jubey, living, log, unit } from "./core";
 import { engaged } from "./pursuit";
@@ -129,6 +130,7 @@ export function moveBeforeAct(state: GameState, u: Unit): boolean {
   const p = u.plan;
   if (!p) return false;
   if (u.stunned > 0 || u.foam || (u.sealed ?? 0) > 0 || (u.pacified ?? 0) > 0 || u.cap) return false;
+  if (mtCannotWalk(state, u)) return false; // v1.5: pinned by a Wall Magnet or a legs hit, or in the Electro Grip
   if (p.move !== undefined && p.move !== u.slot) {
     const c = bestCol(state, u, p.move, Math.abs(p.move - u.slot));
     walk(state, u, c, p.type === "chase" ? "chases from" : "walks from");

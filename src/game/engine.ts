@@ -6,8 +6,9 @@ import {
   ENERGY_UP,
   HP_UP,
   LOOTBOX_POOL,
-  RARITY_WEIGHT,
   REWARD_POOL,
+  offerWeight,
+  offerable,
   RULES,
   STARTING_DECK,
   UNITS,
@@ -63,6 +64,7 @@ import { magazine, makeGear, prepEnemies, prepEnemy, rescan } from "./gear";
 import { buddyRoomStart, collectPods, openRecoveryScreen, recoveryAvailable, resolveCapsule, settleBuddy } from "./recovery";
 import { onPickPath, resolveStalkers, spawnStalker, stalker, stalkersRoomStart, createStalker } from "./stalkers";
 import { migrateObservation } from "./pilots";
+import { mtAfterPlan, mtEnemyPhaseEnd, mtTurnStart, newMt } from "./mt";
 import { burnImmune, rollRigOffer, tickScram, workshopActions, workshopFightEnd, workshopOp, workshopTurnStart } from "./workshop";
 import { isGuardianRoom, levelFightStart, levelFor, levelRoomStart, levelTurnEnd, levelWeight, newLevelState, settleGuardian, spawnGuardian } from "./levels";
 import { newNm, nmFightStart, nmNavigationToll, nmOp, nmOpBlock, nmPackTweaks, nmRoomStart, nmTryOpen, schedule as nmSchedule, type NmOp, type NmRoomId } from "./nightmare";
@@ -422,6 +424,7 @@ function resetFightState(state: GameState) {
   state.armed = [];
   state.block = 0;
   state.turn = 0;
+  state.mt = newMt(); // v1.5
   state.handUsed = false;
   state.recorderUsed = false;
   state.symbioticPaid = 0;
@@ -524,6 +527,7 @@ function beginPlayerTurn(state: GameState) {
     log(state, `Towing cost you ${state.towDebt} Energy this turn.`);
     state.towDebt = 0;
   }
+  mtTurnStart(state); // v1.5: a discharged grip battery
   state.block = 0;
   state.salvagedThisTurn = false;
   for (const u of state.units) u.moved = false;
@@ -582,6 +586,7 @@ function beginPlayerTurn(state: GameState) {
   drawCards(state, RULES.handSize - state.hand.length + state.bonusDraw);
   state.bonusDraw = 0;
   planEnemies(state);
+  mtAfterPlan(state); // v1.5: gripped and pinned machines
   pilotsTurnStart(state);
   workshopTurnStart(state);
   if (isOver(state)) return;
@@ -724,17 +729,18 @@ function toReward(state: GameState) {
   state.wrecks = [];
   const pool = REWARD_POOL.slice();
   const shown: CardId[] = [];
+  const weight = offerWeight; // v1.5: rarity, and the MT set's weight
   while (shown.length < 3 && pool.length) {
-    const total = pool.reduce((n, id) => n + RARITY_WEIGHT[CARDS[id].rarity], 0);
+    const total = pool.reduce((n, id) => n + weight(id), 0);
     let r = roll(state) * total;
-    const i = pool.findIndex((id) => (r -= RARITY_WEIGHT[CARDS[id].rarity]) < 0);
+    const i = pool.findIndex((id) => (r -= weight(id)) < 0);
     shown.push(pool.splice(Math.max(0, i), 1)[0]);
   }
   if (state.loadoutAd.length < RULES.adSlots && chance(state, 0.15)) shown[2] = "MINE";
   // v1.0: a beaten guardian's locker always holds one rare card.
   if (state.lvl.rareNext) {
     state.lvl.rareNext = false;
-    const rares = REWARD_POOL.filter((id) => CARDS[id].rarity === "rare" && !shown.includes(id));
+    const rares = REWARD_POOL.filter((id) => CARDS[id].rarity === "rare" && !shown.includes(id) && offerable(id));
     if (rares.length) shown[0] = pick(state, rares);
   }
   state.rewardShown = shown;
@@ -793,6 +799,7 @@ function endTurn(state: GameState) {
     enemyTurn(state, u);
   }
   if (isOver(state)) return;
+  mtEnemyPhaseEnd(state); // v1.5: pins wear down, the watch stands down
   tickScram(state);
   if (isOver(state)) return;
   arrive(state);

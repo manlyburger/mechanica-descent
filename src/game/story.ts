@@ -3,7 +3,7 @@
 // negotiation), and The Prisoner That Repairs Itself.
 
 import * as WS from "./workshop";
-import { CARDS, REWARD_POOL, RULES } from "./data";
+import { CARDS, REWARD_POOL, offerable, RULES } from "./data";
 import { addCard, addScrap, allies, canPayEnergy, chance, deal, freeFriendSlot, hasAlly, inDeck, jubey, log, payEnergy, pick, roll, spawn } from "./core";
 import { PILOTED, rec, rollParts } from "./pilots";
 import { dismantleValue, freeClampjaw, integrityBand, loseCaptive, podFits, resolveTap, takeCaptive, vacantPod, type TapChoice } from "./capture";
@@ -433,7 +433,7 @@ export function resolveStory(state: GameState, option: string, flow: Flow) {
         addScrap(state, 2, "Cut from the Prisoner");
         if (Number(d.strip) >= 2) {
           if (d.part) {
-            const id = pick(state, REWARD_POOL.filter((c) => CARDS[c].rarity === "uncommon"));
+            const id = pick(state, REWARD_POOL.filter((c) => CARDS[c].rarity === "uncommon" && offerable(c)));
             addCard(state, id);
             log(state, `One assembly comes out whole: ${CARDS[id].name} added to the deck.`);
           }

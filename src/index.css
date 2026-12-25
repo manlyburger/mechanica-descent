@@ -1,14 +1,2 @@
-@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap");
-html, body, #root {
-  margin: 0;
-  font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  min-height: 100%;
-  min-height: 100dvh;
-  background: #0c0a08;
-  color: #e8dcc4;
-  -webkit-tap-highlight-color: transparent;
-  -webkit-text-size-adjust: 100%;
-  overscroll-behavior: none;
-}
-body { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
-button { touch-action: manipulation; }
+/* v1.5: base styles, tokens and themes live in src/ui/theme.css (fonts are bundled). */
+@import "./ui/theme.css";

@@ -17,6 +17,7 @@ import { RULES, label } from "./data";
 import { chance, is, living, log, pick } from "./core";
 import { longRangeFor } from "./levels";
 import type { GameState, Unit } from "./state";
+import { mtShiftBlock } from "./mt";
 
 export type Part = "sensors" | "weapon" | "actuator";
 export const PARTS: Record<Part, { name: string; down: string; text: string }> = {
@@ -89,6 +90,8 @@ export function canShift(state: GameState, u: Unit, dir: -1 | 1): string | null 
   if (u.kind === "warframe" && u.inert) return "still booting";
   if (u.shutdown || u.foam || (u.sealed ?? 0) > 0) return "cannot move right now";
   if (u.moved) return "already moved this turn";
+  const nails = mtShiftBlock(state, u); // v1.5: Nail Feet
+  if (nails) return nails;
   const to = u.slot + dir;
   if (to < 0 || to > 5) return "end of the line";
   if (state.units.some((x) => x.side === "friendly" && x.slot === to && x.hp > 0)) return "that column is taken";

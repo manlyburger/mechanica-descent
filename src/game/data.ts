@@ -61,7 +61,9 @@ export type UnitKind =
   | "scout"
   | "gunner"
   | "shieldmech"
-  | "mortar";
+  | "mortar"
+  // v1.5: an MF-01 flown by a contract pilot (MT card set)
+  | "mf01";
 
 export interface DepthRow {
   alwaysLight: number;
@@ -431,6 +433,46 @@ export const RULES = {
   droneJam: 0.25,
   shakeClamp: 0.25,
   saboteur: 0.3,
+  // ---- v1.5: the MT card set (Mechanica Tactical's mechs and their weapons). Every number TENTATIVE. ----
+  mtCannonDmg: 5,
+  mtCannonPierce: 1, // armor it ignores
+  mtCannonSever: 4, // a hit this big blows the weapon off: no shot this turn
+  mtRocketDmg: 7,
+  mtRocketSplash: 3,
+  mtRocketBackblast: 2, // to Jubey, when the target is within a column of Jubey
+  mtGripDmg: 2,
+  mtGripTurns: 2, // the grip holds through this enemy turn and the next
+  mtDischargeDmg: 4, // MT: about a third more than the grip's zap, and a stun
+  mtDischargeDrain: 1, // Energy the battery is short next turn
+  mtBarrelMult: 2, // a plugged barrel bursts for this many times the shot
+  mtDisablerShots: 3,
+  mtDisablerDmg: 1,
+  mtDisablerPin: 1, // enemy turns a legs hit keeps it from walking (and counts as disabled)
+  mtBurst: [3, 2, 1], // the MF-20's three rounds, each weaker
+  mtBurstHit: [1, 0.8, 0.6], // and less likely to land
+  mtPlumeSpread: 0.6, // chance each enemy beside the target is foamed too
+  mtPlumeDouble: 0.25, // chance one of them takes a double coat (stunned as well)
+  mtRackHe: 3, // each of the Blue Army launcher's HE missiles
+  mtRackHeCount: 2,
+  mtRackSubs: 3, // status sub-missiles
+  mtRackSubDmg: 1,
+  mtNailsArmor: 2,
+  mtNailsBonus: 1,
+  mtDisarmBonus: 1, // the borrowed gun hits for its owner's damage plus this
+  mtSawBase: 2,
+  mtSawRev: 2, // more for each Chainsaw already run this fight
+  mtSawTear: 3, // the bite that tears a part off
+  mtCoverBlock: 3,
+  mtCommitMult: 2,
+  mtUnsteady: 1, // extra damage Jubey takes from each hit after a Double Commit
+  mtBlitzShifts: 2,
+  mtBlitzEvade: 0.33, // MT's Speed Blitz evasion: shots land a third less often
+  mtTriangBonus: 1,
+  mtWatchDmg: 5,
+  mtMagnetPin: 2,
+  mtWingRocket: 5, // the contract MF-01's opening single-shot rocket
+  mtWingSplash: 2,
+  mtWeight: 1, // how often MT cards turn up in rewards, against the rest of the pool (1 = as often)
 };
 
 export type Tag =
@@ -510,6 +552,7 @@ export const UNITS: Record<UnitKind, UnitDef> = {
   gunner: { name: "Gunner Mech", hp: 5, atk: 1, missiles: 0, size: "medium", tags: ["mechanical", "aggressive", "piloted", "anomaly_eligible"] },
   shieldmech: { name: "Shield Mech", hp: 6, atk: 1, missiles: 0, armor: 1, size: "medium", tags: ["mechanical", "defensive", "piloted", "anomaly_eligible"] },
   mortar: { name: "Mortar Mech", hp: 4, atk: 2, missiles: 0, size: "medium", tags: ["mechanical", "piloted", "anomaly_eligible"] },
+  mf01: { name: "MF-01 (contract)", hp: 6, atk: 3, missiles: 0, armor: 1, size: "medium", tags: ["mechanical", "machine"] },
   deadframe: { name: "The Dead Frame", hp: 8, atk: 2, missiles: 0, size: "heavy", startProx: 0, tags: ["mechanical", "heavy_machine", "melee"] },
   mimic: { name: "The Wrong Robobuddy", hp: 4, atk: 1, missiles: 0, size: "small", tags: ["mechanical"] },
   casket: { name: "CASKET-13", hp: 14, atk: 4, missiles: 0, size: "heavy", tags: ["mechanical", "machine", "heavy_machine", "melee"] },
@@ -538,7 +581,11 @@ export type CardId =
   // brief 2
   | "SHEPHERD" | "WALKER" | "JACK" | "WARFRAME" | "BADGE" | "COFFIN" | "RECORDER" | "HAND"
   // brief 3
-  | "CLAMPJAW" | "LOCKBANDS" | "WEDGE" | "POD" | "MEMTAP";
+  | "CLAMPJAW" | "LOCKBANDS" | "WEDGE" | "POD" | "MEMTAP"
+  // v1.5: the MT set, from Mechanica Tactical's mechs and their weapons
+  | "MT_CANNON" | "MT_ROCKET" | "MT_TUBE" | "MT_GRIP" | "MT_DISCHARGE" | "MT_BARREL" | "MT_DISABLER"
+  | "MT_BURST" | "MT_PLUME" | "MT_RACK" | "MT_NAILS" | "MT_DISARM" | "MT_BORROWED" | "MT_CHAINSAW"
+  | "MT_COVER" | "MT_COMMIT" | "MT_BLITZ" | "MT_TRIANG" | "MT_WATCH" | "MT_MAGNET" | "MT_WING";
 
 export type Category =
   | "Attack" | "Defense" | "Utility" | "Machine Ally" | "Attachment" | "Equipment"
@@ -553,7 +600,10 @@ export type TargetMode =
   | "machine" // friendly machine or mechanical enemy (Sealant Coffin)
   | "band" // a disabled, grappled or secured enemy machine (Industrial Lockbands)
   | "cockpit" // a piloted enemy mech (Cockpit Wedge)
-  | "tap"; // a secured enemy machine, or your own Clampjaw or Pod holding one (Memory Tap)
+  | "tap" // a secured enemy machine, or your own Clampjaw or Pod holding one (Memory Tap)
+  | "reach" // v1.5: an enemy within one column of Jubey (grip, disarm, chainsaw)
+  | "gripped" // v1.5: the enemy Jubey's Electro Grip holds (Full Discharge)
+  | "gunned"; // v1.5: an enemy with a gun to plug (Barrel Fill)
 
 export type Rarity = "starter" | "common" | "uncommon" | "rare" | "special";
 
@@ -578,6 +628,10 @@ export interface CardDef {
   /** Tech ability: a Cold Reactor Cell charge can pay 1 of its Energy. */
   tech?: boolean;
   unplayable?: boolean;
+  /** v1.5: which set a card belongs to (MT: Mechanica Tactical's mechs and weapons). */
+  set?: "MT";
+  /** v1.5: the mech a set card comes from, shown on the card. */
+  frame?: string;
 }
 
 const R = RULES;
@@ -631,6 +685,29 @@ export const CARDS: Record<CardId, CardDef> = {
   LOCKBANDS: c({ id: "LOCKBANDS", name: "Industrial Lockbands", cost: 0, scrap: 1, target: "band", cats: ["Utility", "Equipment"], rarity: "common", text: `Band a disabled, grappled or secured machine: +${R.bandIntegrity} restraint. Finishes a grapple. Max ${R.maxBands} per captive.` }),
   WEDGE: c({ id: "WEDGE", name: "Cockpit Wedge", cost: 0, scrap: 1, target: "cockpit", cats: ["Attachment"], rarity: "uncommon", text: `Jam a piloted mech's cockpit for ${R.wedgeTurns} turns: no ejection. Radio, weapons and reactors are untouched. A trapped pilot can die in there.` }),
   POD: c({ id: "POD", name: "Mobile Containment Pod", cost: 0, scrap: 3, target: "none", cats: ["Structure"], rarity: "rare", deploys: "pod", text: `7 HP. Holds ONE secured pilot, capsule, Drone or small machine. 1 Energy every ${R.podUpkeepTurns} occupied turns. Travels with you.` }),
+  // ---- v1.5: the MT set. Mechanica Tactical's mechs and their weapons, played for their dramatic moments
+  // rather than converted stat for stat. Card names are MT's own where MT has one; every number is in RULES (TENTATIVE).
+  MT_CANNON: c({ id: "MT_CANNON", name: "Heavy Calibre Cannon", cost: 2, target: "enemy", cats: ["Attack"], rarity: "common", firearm: true, set: "MT", frame: "MF-01", text: `${R.mtCannonDmg} damage, ignores ${R.mtCannonPierce} armor. A hit of ${R.mtCannonSever}+ blows its weapon off: no shot this turn.` }),
+  MT_ROCKET: c({ id: "MT_ROCKET", name: "Single-Shot Rocket", cost: 1, target: "enemy", cats: ["Attack"], rarity: "uncommon", firearm: true, set: "MT", frame: "MF-01", text: `${R.mtRocketDmg} damage, ${R.mtRocketSplash} to each neighbour. Danger close: ${R.mtRocketBackblast} to Jubey within a column. Then the tube is empty.` }),
+  MT_TUBE: c({ id: "MT_TUBE", name: "Empty Rocket Tube", cost: 1, target: "none", cats: ["Utility"], rarity: "special", set: "MT", frame: "MF-01", text: "Spend the turn reloading: the Single-Shot Rocket goes on top of your draw pile. Reloaded free between rooms." }),
+  MT_GRIP: c({ id: "MT_GRIP", name: "Electro Grip", cost: 1, target: "reach", cats: ["Attack"], rarity: "common", melee: true, set: "MT", frame: "MF-01", text: `Reach 1 column. ${R.mtGripDmg} damage and grip it: it cannot walk and can only shoot Jubey. Adds Full Discharge this turn.` }),
+  MT_DISCHARGE: c({ id: "MT_DISCHARGE", name: "Full Discharge", cost: 0, target: "gripped", cats: ["Attack"], rarity: "special", set: "MT", frame: "MF-01", text: `Unload the battery into the gripped machine: ${R.mtDischargeDmg} damage and stun. ${R.mtDischargeDrain} less Energy next turn.` }),
+  MT_BARREL: c({ id: "MT_BARREL", name: "Barrel Fill", cost: 1, target: "gunned", cats: ["Utility"], rarity: "common", tech: true, set: "MT", frame: "MF-01 foam pod", text: `Pack its barrel with hard foam. Its next shot bursts inside it: ×${R.mtBarrelMult} the shot to itself, and the weapon is wrecked.` }),
+  MT_DISABLER: c({ id: "MT_DISABLER", name: "Disabler Grenades", cost: 1, target: "none", cats: ["Attack"], rarity: "common", set: "MT", frame: "MF-01 side launchers", text: `${R.mtDisablerShots} grenades at random enemies: ${R.mtDisablerDmg} damage and a part knocked out each. A legs hit pins it: no walking, and it counts as disabled.` }),
+  MT_BURST: c({ id: "MT_BURST", name: "Three-Round Burst", cost: 1, target: "enemy", cats: ["Attack"], rarity: "common", firearm: true, set: "MT", frame: "MF-20 Heavy", text: `Rounds of ${R.mtBurst.join(", ")} damage, each less sure to land (${R.mtBurstHit.map((h) => Math.round(h * 100) + "%").join(", ")}). If it drops, the rest walk to the nearest enemy.` }),
+  MT_PLUME: c({ id: "MT_PLUME", name: "Foam Plume", cost: 2, target: "enemy", cats: ["Utility"], rarity: "uncommon", tech: true, set: "MT", frame: "MF-20 Heavy", text: `Foam it, and each enemy beside it ${Math.round(R.mtPlumeSpread * 100)}% of the time. ${Math.round(R.mtPlumeDouble * 100)}%: one takes a double coat and is stunned too.` }),
+  MT_RACK: c({ id: "MT_RACK", name: "Full Rack", cost: 3, target: "enemy", cats: ["Attack"], rarity: "rare", firearm: true, set: "MT", frame: "Blue Army launcher", text: `${R.mtRackHeCount} HE missiles at it (${R.mtRackHe} each, armor per missile), then ${R.mtRackSubs} sub-missiles at random enemies: ${R.mtRackSubDmg} damage and burn, stun, blind or foam.` }),
+  MT_NAILS: c({ id: "MT_NAILS", name: "Nail Feet", cost: 1, target: "none", cats: ["Defense"], rarity: "uncommon", set: "MT", frame: "Blue Army launcher", text: `Jubey embeds like an installation: +${R.mtNailsArmor} armor and your attacks +${R.mtNailsBonus} until your next turn. No shifting until then.` }),
+  MT_DISARM: c({ id: "MT_DISARM", name: "Disarm", cost: 1, target: "reach", cats: ["Utility"], rarity: "uncommon", set: "MT", frame: "D-05 Dextrus", text: `Reach 1 column. Wrench the gun out of its hands: no shot this turn, weapon damaged. Its gun is yours this turn: Borrowed Gun.` }),
+  MT_BORROWED: c({ id: "MT_BORROWED", name: "Borrowed Gun", cost: 0, target: "enemy", cats: ["Attack"], rarity: "special", firearm: true, set: "MT", frame: "D-05 Dextrus", text: `One shot with the gun you took: its owner's damage +${R.mtDisarmBonus}. Then you drop it.` }),
+  MT_CHAINSAW: c({ id: "MT_CHAINSAW", name: "Chainsaw Pod", cost: 1, target: "reach", cats: ["Attack"], rarity: "common", melee: true, set: "MT", frame: "A-01 Ares", text: `Reach 1 column. ${R.mtSawBase} damage, +${R.mtSawRev} for every Chainsaw already run this fight. Bite ${R.mtSawTear} on tears a part off.` }),
+  MT_COVER: c({ id: "MT_COVER", name: "Cover Step", cost: 1, target: "none", cats: ["Defense"], rarity: "common", set: "MT", frame: "Banneret", text: `Plant the shield plate: Block ${R.mtCoverBlock}, and this turn every shot at an ally beside Jubey hits the plate instead.` }),
+  MT_COMMIT: c({ id: "MT_COMMIT", name: "Double Commit", cost: 0, target: "none", cats: ["Utility"], rarity: "uncommon", set: "MT", frame: "Redline Banneret", text: `Your next Attack this turn hits ×${R.mtCommitMult}. Jubey is left unsteady: +${R.mtUnsteady} damage from every hit until your next turn.` }),
+  MT_BLITZ: c({ id: "MT_BLITZ", name: "Speed Blitz", cost: 1, target: "none", cats: ["Utility"], rarity: "common", set: "MT", frame: "LF-02 Jackrabbit", text: `${R.mtBlitzShifts} free shifts this turn, and shots at Jubey land ${Math.round(R.mtBlitzEvade * 100)}% less often until your next turn. Draw 1.` }),
+  MT_TRIANG: c({ id: "MT_TRIANG", name: "Triangulate", cost: 1, target: "enemy", cats: ["Utility"], rarity: "uncommon", set: "MT", frame: "LF-07 Parallax", text: `Fix it from two angles: through your next turn, your cards deal +${R.mtTriangBonus} to it and its cover stops nothing. Draw 1.` }),
+  MT_WATCH: c({ id: "MT_WATCH", name: "High Watch", cost: 1, target: "column", cats: ["Attack"], rarity: "uncommon", firearm: true, set: "MT", frame: "Stayfast", text: `Watch a column. The first enemy that acts there or walks into it this enemy turn takes ${R.mtWatchDmg} first. Killed, it never acts.` }),
+  MT_MAGNET: c({ id: "MT_MAGNET", name: "Wall Magnet", cost: 1, target: "column", cats: ["Utility"], rarity: "uncommon", set: "MT", frame: "MT mech item", text: `Plant it on a column: the nearest enemy machine is dragged into it and pinned there ${R.mtMagnetPin} turns. Drag it under a press or into a watch.` }),
+  MT_WING: c({ id: "MT_WING", name: "MF-01 on Contract", cost: 1, scrap: 3, target: "none", cats: ["Machine Ally"], rarity: "rare", deploys: "mf01", set: "MT", frame: "MF-01", text: `6 HP / 1 armor. A contract pilot opens with the single-shot rocket (${R.mtWingRocket}, ${R.mtWingSplash} splash), then the heavy calibre cannon (3) each turn.` }),
   MEMTAP: c({ id: "MEMTAP", name: "Memory Tap", cost: 1, target: "tap", cats: ["Utility"], rarity: "uncommon", tech: true, text: "Read a secured or contained machine's records: a hazard scan, a weakness, or a cache trace. Once per captive. Records can be corrupt." }),
 };
 
@@ -646,6 +723,14 @@ export const REWARD_POOL: CardId[] = (Object.keys(CARDS) as CardId[]).filter((id
   ["common", "uncommon", "rare"].includes(CARDS[id].rarity),
 );
 export const RARITY_WEIGHT: Record<Rarity, number> = { starter: 0, common: 6, uncommon: 3, rare: 1, special: 0 };
+/** v1.5: how often a card is offered: its rarity, times RULES.mtWeight for the MT set. 0 keeps it out of every offer. */
+export function offerWeight(id: CardId): number {
+  return RARITY_WEIGHT[CARDS[id].rarity] * (CARDS[id].set === "MT" ? RULES.mtWeight : 1);
+}
+/** Cards that can be offered at all (rewards, guardian lockers, event finds). */
+export function offerable(id: CardId): boolean {
+  return offerWeight(id) > 0;
+}
 
 export const LOOTBOX_POOL: CardId[] = ["FUEL", "FUEL", "FLARE", "FOAM", "QUIET", "HOOK"];
 

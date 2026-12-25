@@ -4,6 +4,7 @@ import { SHORT } from "./shared";
 import { UnitArt } from "./art";
 import { Icon } from "./Icons";
 import * as MV from "../game/movement";
+import { chassisOpen, giantArmorMod, giantIncoming, giantMarks, giantOf, isBody, mouthOpen, partNote } from "../game/giants";
 
 /** v1.0: a telegraphed walk, shown ahead of what it does after. */
 function walkTo(u: Unit): string {
@@ -29,6 +30,17 @@ export function planText(state: GameState, u: Unit): string {
 
 export function statusLines(state: GameState, u: Unit): string[] {
   const s: string[] = [];
+  if (u.giant) {
+    // v1.6: a giant's part: what it does for the giant, and its state this turn
+    if (isBody(u)) s.push(planText(state, u));
+    s.push(partNote(state, u));
+    const arm = Math.max(0, u.armor + giantArmorMod(state, u));
+    s.push(u.gpart === "chassisL" || u.gpart === "chassisR" ? "a hole into its body: hits go through to it" : arm > 0 ? `armor ${arm}: −${arm} per hit` : "no armor this turn");
+    return s.filter(Boolean);
+  }
+  if (u.side === "friendly") {
+    for (const m of giantMarks(state)) if (m.cols.includes(u.slot)) s.push(`${m.label} INCOMING here: ${m.dmg} damage. Shift out!`);
+  }
   if (u.side === "enemy") {
     if (u.elite) s.push(`GUARDIAN ${u.elite}`);
     if (u.scramFuse !== undefined) s.push(`SCRAM ${u.scramFuse}: blows for ${RULES.scramBlast} unless defused`);
@@ -142,9 +154,23 @@ export interface Intent {
   blocked?: string; // why it will not happen as shown
   btag?: string; // the badge word when blocked
 }
+const GIANT_ICON: Record<string, string> = {
+  dig: "press", club: "press", crawl: "press", fall: "skull", core: "energy", rebuild: "wrench",
+  chain: "chain", bite: "teeth", feed: "teeth", stomp: "press", drop: "skull",
+  stoop: "land", sweep: "threat", blast: "burn", belly: "skull", drag: "chase", climb: "wait",
+};
 export function intentOf(state: GameState, u: Unit): Intent | null {
   const p = u.plan;
   if (!p || u.side !== "enemy" || u.hp <= 0) return null;
+  // v1.6: a wreck giant shows one badge, on its body: the move, and how hard the worst of it lands.
+  if (u.giant) {
+    const g = giantOf(state);
+    if (!g || !isBody(u)) return null;
+    const ms = giantMarks(state);
+    const word = ms[0]?.label ?? { core: "GRAB", rebuild: "BUILD", feed: "FEED", climb: "CLIMB", idle: "WAIT" }[g.move as string] ?? g.move.toUpperCase();
+    const dmg = ms.reduce((n, m) => Math.max(n, m.dmg), 0);
+    return { kind: dmg > 0 ? "attack" : "special", icon: GIANT_ICON[g.move] ?? "giant", value: dmg > 0 ? `${word} ${dmg}` : word, dmg: 0 };
+  }
   const t = state.units.find((x) => x.uid === p.targetUid && x.hp > 0);
   const walk = p.move !== undefined && p.move !== u.slot ? p.move : undefined;
   const blocked = u.noShot === state.turn ? "NO WEAPON" : u.plugged ? "BARREL PLUGGED: the shot bursts inside it" : undefined;
@@ -176,7 +202,7 @@ export function incomingAt(state: GameState, u: Unit): number {
   }
   const press = state.lvl.press;
   if (press && press.col === u.slot && press.at === state.turn && !u.elevated) n += RULES.pressDamage;
-  return n;
+  return n + giantIncoming(state, u.slot); // v1.6: a giant's move on this column
 }
 
 /** v1.5: small status marks on a tile; the sheet spells them out. */
@@ -197,6 +223,19 @@ function marks(state: GameState, u: Unit): { icon: string; n?: number; cls?: str
 
 const shortName = (u?: Unit) => (u ? (u.kind === "jubey" ? "JUBEY" : SHORT[u.kind].toUpperCase()) : "");
 
+/** v1.6: the one word on a giant's part that says where to hit it this turn. */
+function giantTag(state: GameState, u: Unit): { text: string; hot: boolean } | null {
+  const g = giantOf(state);
+  if (!g) return null;
+  if (u.gpart === "chassisL" || u.gpart === "chassisR") return chassisOpen(state, u.gpart) ? { text: "OPEN", hot: true } : { text: "TURNED", hot: false };
+  if (u.gpart === "hull" && (g.move === "rebuild" || g.down)) return { text: "OPEN", hot: true };
+  if ((u.gpart === "head" || u.gpart === "body") && mouthOpen(g)) return { text: u.gpart === "head" ? "MOUTH" : "OPEN", hot: true };
+  if (u.gpart === "heap") return { text: `×${g.heap ?? 0}`, hot: false };
+  if (u.gpart === "wreck") return u.foam || (u.sealed ?? 0) > 0 ? { text: "SEALED", hot: false } : { text: "FOOD", hot: false };
+  if (u.gpart === "hull" && g.core === "open") return { text: "CORE OUT", hot: true };
+  return null;
+}
+
 export function Token({ unit, state, target, open, onClick }: { unit: Unit; state: GameState; target?: boolean; open?: boolean; onClick?: () => void }) {
   const self = unit.side === "friendly";
   const lines = statusLines(state, unit);
@@ -204,8 +243,13 @@ export function Token({ unit, state, target, open, onClick }: { unit: Unit; stat
   const it = self ? null : intentOf(state, unit);
   const inc = self ? incomingAt(state, unit) : 0;
   const alert = unit.plan?.type === "missile" || unit.plan?.type === "eject" || unit.plan?.type === "detonate" || !!unit.malf || (unit.heat ?? 0) >= 2;
-  const cls = ["token", unit.kind, self ? "self" : "foe", unit.elite ? "elite" : "", state.lvl.press?.col === unit.slot ? (state.lvl.press.at === state.turn ? "press due" : "press") : "", unit.crazy ? "crazy" : "", target ? "target" : "", open ? "open" : "", alert ? "missile" : "", unit.foam || (unit.sealed ?? 0) > 0 ? "muted-unit" : "", unit.elevated ? "elevated" : "", unit.prox ? `prox-${unit.prox}` : "", unit.cap ? "restrained" : "", unit.flying ? "flying" : "", unit.stalkerId ? "stalker" : ""].join(" ");
+  const gstate = unit.giant ? giantTag(state, unit) : null;
+  const gm = self ? giantMarks(state).filter((m) => m.cols.includes(unit.slot)) : [];
+  // v1.6: the Batterer's power core lies open under this column of your line
+  const coreHere = self && state.giant?.kind === "batterer" && state.giant.core === "open" && state.giant.coreCol === unit.slot && !!giantOf(state);
+  const cls = ["token", unit.kind, gm.length ? "gmark" : "", coreHere ? "coreopen" : "", unit.giant ? `gpart p-${unit.gpart}${gstate?.hot ? " weak" : ""}` : "", self ? "self" : "foe", unit.elite ? "elite" : "", state.lvl.press?.col === unit.slot ? (state.lvl.press.at === state.turn ? "press due" : "press") : "", unit.crazy ? "crazy" : "", target ? "target" : "", open ? "open" : "", alert ? "missile" : "", unit.foam || (unit.sealed ?? 0) > 0 ? "muted-unit" : "", unit.elevated ? "elevated" : "", unit.prox ? `prox-${unit.prox}` : "", unit.cap ? "restrained" : "", unit.flying ? "flying" : "", unit.stalkerId ? "stalker" : ""].join(" ");
   const hpPct = Math.max(0, Math.min(100, (unit.hp / Math.max(1, unit.maxHp)) * 100));
+  const armor = Math.max(0, unit.armor + giantArmorMod(state, unit)); // v1.6: a giant's open hull or hanging jaw
   const name = unit.elite ? unit.elite : (unit.kind === "frame" || unit.kind === "pilot" || (unit.kind === "capsule" && unit.role === "runner")) && unit.pilot ? P.rec(state, unit.pilot)?.name ?? SHORT[unit.kind] : SHORT[unit.kind];
   const mk = marks(state, unit);
   return (
@@ -224,7 +268,10 @@ export function Token({ unit, state, target, open, onClick }: { unit: Unit; stat
           {inc}
         </span>
       )}
-      <UnitArt kind={unit.kind} enemy={!self} />
+      {unit.giant ? <span className="uart gspace" aria-hidden="true" /> : <UnitArt kind={unit.kind} enemy={!self} />}
+      {gstate && <span className={`gtag ${gstate.hot ? "hot" : ""}`}>{gstate.text}</span>}
+      {coreHere && <span className="gcoretag">CORE</span>}
+      {gm.length > 0 && <span className="gmarktag">{gm.map((m) => `${m.label} ${m.dmg}`).join(" + ")}</span>}
       {press && <div className={`presstag${press.due ? " due" : ""}`}>{press.text}</div>}
       <div className="tn">
         {name}
@@ -240,10 +287,10 @@ export function Token({ unit, state, target, open, onClick }: { unit: Unit; stat
         <span className="hpn">
           {unit.hp}/{unit.maxHp}
         </span>
-        {unit.armor > 0 && (
-          <span className="arm" title={`armor ${unit.armor}: −${unit.armor} per hit`}>
+        {armor > 0 && !(unit.gpart === "chassisL" || unit.gpart === "chassisR") && (
+          <span className="arm" title={`armor ${armor}: −${armor} per hit`}>
             <Icon name="armor" size={10} />
-            {unit.armor}
+            {armor}
           </span>
         )}
         {unit.kind === "jubey" && state.block > 0 && (

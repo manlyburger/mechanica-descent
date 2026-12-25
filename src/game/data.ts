@@ -63,7 +63,11 @@ export type UnitKind =
   | "shieldmech"
   | "mortar"
   // v1.5: an MF-01 flown by a contract pilot (MT card set)
-  | "mf01";
+  | "mf01"
+  // v1.6: the wreck giants from MT, one tile per part (Nightmare cards)
+  | "bt_gunL" | "bt_eye" | "bt_jaw" | "bt_hull" | "bt_gunR" | "bt_heap"
+  | "bg_wreck" | "bg_fore" | "bg_head" | "bg_body" | "bg_hind"
+  | "ds_wingL" | "ds_chassisL" | "ds_fuse" | "ds_deck" | "ds_chassisR" | "ds_wingR";
 
 export interface DepthRow {
   alwaysLight: number;
@@ -473,6 +477,45 @@ export const RULES = {
   mtWingRocket: 5, // the contract MF-01's opening single-shot rocket
   mtWingSplash: 2,
   mtWeight: 1, // how often MT cards turn up in rewards, against the rest of the pool (1 = as often)
+
+  // ---- v1.6: wreck giants from MT as Nightmare cards. Every number TENTATIVE (placeholders). ----
+  giantFromRoom: 4, // no giant before this room
+  giantLeave: 10, // still standing after this many of its turns, it leaves: the room is clear, nothing extra paid
+  giantScrap: 6, // when one falls; the next reward also shows one rare
+  giantMadness: 1, // on arrival
+  giantTokenBonus: 0.25, // added to the dragon token chance in the room a giant falls
+  // the Batterer: digs a power core out from under your line, rebuilds from a scrap heap
+  btGun: 6, btEye: 4, btJaw: 5, btHull: 24, btHeap: 6, btHullArmor: 1,
+  btDigBlow: 2, // each gun's blow while it digs
+  btDebris: 1, // to each column beside the dig, a turn it digs
+  btBlow: 3, // each gun's blow when it swings at you
+  btDig: 3, // blows on the core's column before the core lies open
+  btDistract: 5, // damage in one of your turns that takes its eye off the dig
+  btCoreMend: 8, btFlare: 1, // what a core drawn in gives it
+  btHeapUses: 2,
+  btShed: 0.74, btStrip: 0.46, btFallAt: 0.2, // its body's stages: armor -1, armor -1, it falls
+  btFall: 3, // to each of your columns under it when it falls
+  btBurstNear: 2, btBurstHull: 4, btBurstEnergy: 1, // bursting the core yourself
+  // the Barger: a chain that hauls you into its teeth, wrecks it eats to grow back
+  bgLegs: 6, bgHead: 9, bgBody: 20, bgWreck: 4, bgHeadArmor: 1, bgBodyArmor: 1,
+  bgHaul: 1, bgBite: 4,
+  bgThroat: 1, // extra damage to its head in a turn its mouth hangs open
+  bgLetGo: 4, // damage to its head in one turn that makes it drop what it holds
+  bgStomp: 2, bgDrop: 3, bgEatMend: 4,
+  // the plane creature (Deadstick, placeholder name): lands on you, sweeps, blasts
+  dsWing: 8, dsDeck: 5, dsFuse: 20, dsWingArmor: 1, dsFuseArmor: 1,
+  dsStoop: 3, dsSweep: 1, dsBlast: 1, dsBlastPush: 2, dsWall: 1, dsBelly: 3, dsDrag: 2,
+
+  // ---- v1.6: RA-RE's machine and its dragon tokens. Every number TENTATIVE (placeholders). ----
+  dragonBase: 0.015, // a dragon token after a won fight...
+  dragonRampFrom: 9, // ...and from this room on...
+  dragonRamp: 0.03, // ...the chance climbs this much a room
+  dragonMax: 0.4,
+  spinWake: 0.05, spinHoard: 0.09, spinPair: 0.31, // the rest of the spins are glints
+  glintScrap: 3, glintRepair: 2, glintCash: 3,
+  pairScrap: 7, pairRs: 1, pairThreat: 3, pairMadness: 2,
+  hoardScrap: 15,
+  wakeHp: 1, wakeThreat: 5, wakeRs: 2,
 };
 
 export type Tag =
@@ -485,6 +528,7 @@ export type Tag =
   | "neutral_maintenance"
   | "heavy_machine"
   | "anomaly_eligible"
+  | "giant" // v1.6: part of a wreck giant
   | "piloted"
   | "melee"
   | "machine" // allied machine: reactions, Coffin, Override
@@ -553,6 +597,24 @@ export const UNITS: Record<UnitKind, UnitDef> = {
   shieldmech: { name: "Shield Mech", hp: 6, atk: 1, missiles: 0, armor: 1, size: "medium", tags: ["mechanical", "defensive", "piloted", "anomaly_eligible"] },
   mortar: { name: "Mortar Mech", hp: 4, atk: 2, missiles: 0, size: "medium", tags: ["mechanical", "piloted", "anomaly_eligible"] },
   mf01: { name: "MF-01 (contract)", hp: 6, atk: 3, missiles: 0, armor: 1, size: "medium", tags: ["mechanical", "machine"] },
+  // v1.6: wreck giants. Each tile is one part; the body is the giant itself.
+  bt_gunL: { name: "Batterer's left gun", hp: RULES.btGun, atk: 0, missiles: 0, armor: 1, tags: ["mechanical", "giant"] },
+  bt_eye: { name: "Batterer's eye", hp: RULES.btEye, atk: 0, missiles: 0, tags: ["mechanical", "giant"] },
+  bt_jaw: { name: "Batterer's jaw", hp: RULES.btJaw, atk: 0, missiles: 0, armor: 1, tags: ["mechanical", "giant"] },
+  bt_hull: { name: "Batterer", hp: RULES.btHull, atk: 0, missiles: 0, armor: RULES.btHullArmor, tags: ["mechanical", "giant"] },
+  bt_gunR: { name: "Batterer's right gun", hp: RULES.btGun, atk: 0, missiles: 0, armor: 1, tags: ["mechanical", "giant"] },
+  bt_heap: { name: "Scrap heap", hp: RULES.btHeap, atk: 0, missiles: 0, tags: ["giant"] },
+  bg_wreck: { name: "Wrecked frame", hp: RULES.bgWreck, atk: 0, missiles: 0, tags: ["mechanical", "giant"] },
+  bg_fore: { name: "Barger's forelegs", hp: RULES.bgLegs, atk: 0, missiles: 0, armor: 1, tags: ["mechanical", "giant"] },
+  bg_head: { name: "Barger's head", hp: RULES.bgHead, atk: 0, missiles: 0, armor: RULES.bgHeadArmor, tags: ["mechanical", "giant"] },
+  bg_body: { name: "Barger", hp: RULES.bgBody, atk: 0, missiles: 0, armor: RULES.bgBodyArmor, tags: ["mechanical", "giant"] },
+  bg_hind: { name: "Barger's hind legs", hp: RULES.bgLegs, atk: 0, missiles: 0, armor: 1, tags: ["mechanical", "giant"] },
+  ds_wingL: { name: "Deadstick's left wing", hp: RULES.dsWing, atk: 0, missiles: 0, armor: RULES.dsWingArmor, tags: ["mechanical", "giant"] },
+  ds_chassisL: { name: "Burst chassis (left)", hp: 1, atk: 0, missiles: 0, tags: ["mechanical", "giant"] },
+  ds_fuse: { name: "Deadstick", hp: RULES.dsFuse, atk: 0, missiles: 0, armor: RULES.dsFuseArmor, tags: ["mechanical", "giant"] },
+  ds_deck: { name: "Deadstick's flight deck", hp: RULES.dsDeck, atk: 0, missiles: 0, tags: ["mechanical", "giant"] },
+  ds_chassisR: { name: "Burst chassis (right)", hp: 1, atk: 0, missiles: 0, tags: ["mechanical", "giant"] },
+  ds_wingR: { name: "Deadstick's right wing", hp: RULES.dsWing, atk: 0, missiles: 0, armor: RULES.dsWingArmor, tags: ["mechanical", "giant"] },
   deadframe: { name: "The Dead Frame", hp: 8, atk: 2, missiles: 0, size: "heavy", startProx: 0, tags: ["mechanical", "heavy_machine", "melee"] },
   mimic: { name: "The Wrong Robobuddy", hp: 4, atk: 1, missiles: 0, size: "small", tags: ["mechanical"] },
   casket: { name: "CASKET-13", hp: 14, atk: 4, missiles: 0, size: "heavy", tags: ["mechanical", "machine", "heavy_machine", "melee"] },

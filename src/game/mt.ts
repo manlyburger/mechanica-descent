@@ -383,7 +383,7 @@ export function mtPlay(state: GameState, card: CardInst, def: CardDef, target: U
     case "MT_MAGNET": {
       let pull = living(state, "enemy").find((u) => u.slot === slot);
       if (!pull) {
-        const metal = living(state, "enemy").filter((u) => is(u, "mechanical") && !u.flying && !u.elevated && !u.cap && u.kind !== "capsule");
+        const metal = living(state, "enemy").filter((u) => is(u, "mechanical") && !u.flying && !u.elevated && !u.cap && u.kind !== "capsule" && !u.giant);
         metal.sort((a, b) => Math.abs(a.slot - slot!) - Math.abs(b.slot - slot!) || a.slot - b.slot);
         pull = metal[0];
         if (pull) {

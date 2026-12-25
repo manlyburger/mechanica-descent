@@ -1,6 +1,7 @@
 // Playing cards and issuing commands to units.
 
 import { canShift, shift } from "./parts";
+import { burstCore, burstCoreReady } from "./giants";
 import { fireAsh } from "./nightmare";
 import { capsuleOdds, restrainCapsule, restrainCommandBlock, restrainTarget, restraintsInStore } from "./restraint";
 import { resolveCapsule } from "./recovery";
@@ -181,6 +182,7 @@ export function playCard(state: GameState, cardUid: string, targetId?: string, s
 
   // v1.5: the MT set resolves in mt.ts; the card in play lets damage see Triangulate, Nail Feet and Double Commit.
   state.cardInPlay = card.id;
+  state.playSeq = (state.playSeq ?? 0) + 1; // v1.6: one card's hits on a giant's body count once per way in
   const mtKeep: Keep | undefined = mtPlay(state, card, def, target, slot);
   if (mtKeep) keep = mtKeep;
   else switch (card.id) {
@@ -538,6 +540,11 @@ export function commandsFor(state: GameState, u: Unit): Command[] {
     default:
       break;
   }
+  // v1.6: the Batterer's power core lies open: Jubey can burst it before it is drawn in.
+  if (u.kind === "jubey") {
+    const near = burstCoreReady(state, u);
+    if (near !== null) add("burst-core", "Burst the core", near || `${RULES.btBurstEnergy} Energy. ${RULES.btBurstNear} to everything of yours beside it, Jubey too; ${RULES.btBurstHull} to the Batterer, through its armor. It gets nothing, and starves.`, !near && en(RULES.btBurstEnergy));
+  }
   if (u.kind === "casket") add("vent", "Vent the reactor", `1 Energy: heat ${u.heat ?? 0} → ${Math.max(0, (u.heat ?? 0) - 2)}. It skips its blow this turn.`, (u.heat ?? 0) > 0 && en(1));
   // Moving along your own line: into cover, out of a splash, closer or further across.
   for (const dir of [-1, 1] as const) {
@@ -596,6 +603,9 @@ export function runCommand(state: GameState, uidOf: string, cmd: string, targetI
     return;
   }
   switch (cmd) {
+    case "burst-core":
+      burstCore(state);
+      break;
     case "vent":
       payEnergy(state, 1, true);
       u.heat = Math.max(0, (u.heat ?? 0) - 2);

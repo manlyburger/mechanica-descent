@@ -17,6 +17,9 @@ export const SHORT: Record<UnitKind, string> = {
   clampjaw: "Clampjaw", pod: "Pod", needleback: "Courier", latchback: "Brawler", widow: "Widow", kilnheart: "Breaker",
   bishop: "Bishop", capsule: "Capsule", relay: "Relay", prisoner: "Prisoner", frame: "Frame", pilot: "Pilot",
   hunter: "Hunter", tracker: "Recon", predator: "Predator", nightmare: "Nightmare", deadframe: "Dead Frame", mimic: "Imitation", casket: "CASKET-13", scout: "Scout", gunner: "Gunner", shieldmech: "Shield", mortar: "Mortar", mf01: "MF-01",
+  bt_gunL: "L. gun", bt_eye: "Eye", bt_jaw: "Jaw", bt_hull: "Batterer", bt_gunR: "R. gun", bt_heap: "Heap",
+  bg_wreck: "Wreck", bg_fore: "Forelegs", bg_head: "Head", bg_body: "Barger", bg_hind: "Hind legs",
+  ds_wingL: "L. wing", ds_chassisL: "Chassis", ds_fuse: "Deadstick", ds_deck: "Deck", ds_chassisR: "Chassis", ds_wingR: "R. wing",
 };
 
 export function Chip({ k, v, hot, icon, title }: { k: string; v: string; hot?: boolean; icon?: string; title?: string }) {

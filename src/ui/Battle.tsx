@@ -22,6 +22,8 @@ import { intentOf, planText, pressTag, statusLines, Token } from "./Token";
 import { isFlavor, pct, CardView, Log, SHORT, type Dispatch } from "./shared";
 import { Icon } from "./Icons";
 import { freeShifts } from "../game/mt";
+import { burstCoreReady, giantMarks, giantOf, GIANT_NAMES, LAYOUT } from "../game/giants";
+import { GiantArt } from "./Giants";
 
 export type Pending = { cmd: Command } | null;
 
@@ -106,8 +108,15 @@ export function Battle({ state, dispatch }: { state: GameState; dispatch: Dispat
             ? "Tap a highlighted unit."
             : "Tap Play, or the card again.";
 
+  const giant = giantOf(state); // v1.6
+  const gmarks = giant ? giantMarks(state) : [];
+  const markAt = (col: number) => gmarks.filter((m) => m.cols.includes(col));
+  const jub = friends.find((u) => u.kind === "jubey");
+  const burst = jub ? burstCoreReady(state, jub) : null;
+
   const lane = (side: Unit[], isEnemy: boolean) => (
-    <div className={`lane ${isEnemy ? "enemy" : "friendly"}`}>
+    <div className={`lane ${isEnemy ? "enemy" : "friendly"}${isEnemy && giant ? ` giant g-${giant.kind}` : ""}`}>
+      {isEnemy && giant && <GiantArt state={state} kind={giant.kind} />}
       {Array.from({ length: RULES.lanes }, (_, i) => {
         const u = side.find((e) => e.slot === i);
         if (!u && !isEnemy && destination === i) {
@@ -121,9 +130,19 @@ export function Battle({ state, dispatch }: { state: GameState; dispatch: Dispat
         if (!u) {
           const pt = pressTag(state, i);
           const tgt = isEnemy && sel && targets === "column";
+          const gone = isEnemy && giant ? LAYOUT[giant.kind][i] : undefined; // a giant's part that is gone
+          const gm = !isEnemy ? markAt(i) : [];
+          const coreHere = !isEnemy && giant?.kind === "batterer" && giant.core === "open" && giant.coreCol === i;
           return (
-            <button key={i} className={`token empty ${tgt ? "target" : ""}${pt ? ` press${pt.due ? " due" : ""}` : ""}`} onClick={() => tapEmpty(i)} aria-label={pt ? `empty column ${i + 1}, ${pt.due ? "press slams this turn" : pt.text.slice(2).toLowerCase()}` : `empty column ${i + 1}`}>
+            <button key={i} className={`token empty ${tgt ? "target" : ""}${pt ? ` press${pt.due ? " due" : ""}` : ""}${gone ? " gone" : ""}${gm.length ? " gmark" : ""}${coreHere ? " coreopen" : ""}`} onClick={() => tapEmpty(i)} aria-label={pt ? `empty column ${i + 1}, ${pt.due ? "press slams this turn" : pt.text.slice(2).toLowerCase()}` : gone ? `column ${i + 1}: the ${SHORT[gone[0]].toLowerCase()} is gone` : `empty column ${i + 1}${gm.length ? `, ${gm.map((m) => `${m.label.toLowerCase()} ${m.dmg}`).join(", ")} lands here` : ""}`}>
               {pt && <div className={`presstag${pt.due ? " due" : ""}`}>{pt.text}</div>}
+              {gone && <span className="gonetag">{SHORT[gone[0]]} gone</span>}
+              {coreHere && <span className="gcoretag">CORE</span>}
+              {gm.length > 0 && (
+                <span className="gmarktag">
+                  {gm.map((m) => `${m.label} ${m.dmg}`).join(" + ")}
+                </span>
+              )}
               <span className="colnum">{i + 1}</span>
             </button>
           );
@@ -212,6 +231,11 @@ export function Battle({ state, dispatch }: { state: GameState; dispatch: Dispat
           </span>
           {state.queue.length > 0 && <span className="tag warn">{state.queue.length} inbound</span>}
           {state.extension && <span className="tag bad">WRONG HALLWAY</span>}
+          {giant && (
+            <span className="tag bad gname" title={`It leaves after turn ${RULES.giantLeave} if it still stands.`}>
+              <Icon name="giant" size={11} /> {GIANT_NAMES[giant.kind].toUpperCase()} · leaves after turn {RULES.giantLeave}
+            </span>
+          )}
           {state.lvl.press && (
             <span className={`tag ${state.lvl.press.at === state.turn ? "bad" : "warn"}`}>
               <Icon name="press" size={11} /> PRESS col {state.lvl.press.col + 1}
@@ -318,6 +342,17 @@ export function Battle({ state, dispatch }: { state: GameState; dispatch: Dispat
             {state.discard.length}
           </span>
           {state.stripped > 0 && <span className="tag bad">STRIPPED {state.stripped}</span>}
+          {burst !== null && jub && (
+            <button
+              className="btn danger mini burst"
+              disabled={burst !== "" || state.energy < RULES.btBurstEnergy}
+              onClick={() => dispatch({ type: "command", uid: jub.uid, cmd: "burst-core" })}
+              title={burst || `Burst the open core: ${RULES.btBurstNear} to everything of yours beside it, ${RULES.btBurstHull} to the Batterer. It gets nothing.`}
+            >
+              Burst core · {RULES.btBurstEnergy}
+              <Icon name="energy" size={10} />
+            </button>
+          )}
           <span className="aim">{sel ? "" : prompt}</span>
           {!state.scanned && (
             <button className="btn ghost mini scan" disabled={state.energy < 1} onClick={() => dispatch({ type: "scan" })} title="One more Observation roll on every unidentified enemy modification. Once per fight.">

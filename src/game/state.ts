@@ -19,7 +19,9 @@ export interface Leech {
 export interface Plan {
   type:
     | "attack" | "missile" | "purge" | "tear" | "removeLeech" | "scavenge" | "jam" | "shake" | "break" | "hold" | "disabled"
-    | "approach" | "rush" | "eject" | "recover" | "command" | "mark" | "struggle" | "flee" | "detonate" | "reload" | "reassemble" | "shell" | "chase";
+    | "approach" | "rush" | "eject" | "recover" | "command" | "mark" | "struggle" | "flee" | "detonate" | "reload" | "reassemble" | "shell" | "chase"
+    // v1.6: a wreck giant's move for this enemy turn (its body carries it; the other parts hold)
+    | "giant";
   targetUid?: string;
   dmg?: number;
   note?: string;
@@ -178,6 +180,9 @@ export interface Unit {
   marked?: number;
   /** The contract MF-01 has fired its one rocket. */
   rocketFired?: boolean;
+  /** v1.6: a part of a wreck giant (a Nightmare card): which giant, and which part. */
+  giant?: GiantKind;
+  gpart?: GiantPart;
   // frame
   chassis?: string;
   faults?: string[];
@@ -485,6 +490,14 @@ export interface GameState {
   mt?: MtState;
   /** v1.5: the card resolving right now (set and cleared inside one action). */
   cardInPlay?: CardId;
+  /** v1.6: counts card plays, so one card cannot reach a giant's body twice by two ways in. */
+  playSeq?: number;
+  /** v1.6: the wreck giant in this fight. Absent in older saves and in every other fight. */
+  giant?: GiantState;
+  /** v1.6: the giants met this run; each comes once. */
+  giantsSeen?: GiantKind[];
+  /** v1.6: RA-RE's dragon tokens and his machine. Absent until the first token turns up. */
+  dragon?: DragonState;
   /** Pilots alive inside wedged wrecks, waiting for someone to cut them out. */
   pinned: { pilot: string; role: UnitKind }[];
   /** Restrained enemies to deal with now that the fight is over. */
@@ -577,6 +590,7 @@ export type Action =
   | { type: "nm"; op: "vent" | "abandon" | "reorient" | "purge" }
   | { type: "workshop"; op: WorkshopOp; frame?: string; gear?: string; fault?: string; donor?: string; slot?: number; upgrade?: string }
   | { type: "nextRoom" }
+  | { type: "spin" }
   | { type: "qa"; cmd: string; n?: number; s?: string };
 
 export type WorkshopOp = "bolt" | "unbolt" | "overhaul" | "cannibalize" | "juryrig" | "rig" | "core";
@@ -719,4 +733,68 @@ export function createGame(seed = 1): GameState {
     best: 0,
     tally: { kills: 0, cards: 0, salvaged: 0, decons: 0 },
   };
+}
+
+// ---------- v1.6: wreck giants and RA-RE's machine ----------
+
+export type GiantKind = "batterer" | "barger" | "deadstick";
+export type GiantPart =
+  | "gunL" | "gunR" | "eye" | "jaw" | "hull" | "heap" // the Batterer
+  | "fore" | "hind" | "head" | "body" | "wreck" // the Barger
+  | "wingL" | "wingR" | "chassisL" | "chassisR" | "fuse" | "deck"; // the plane creature
+/** One move of a giant. Planned at the start of your turn, shown on your line, carried out on its turn. */
+export type GiantMove =
+  | "dig" | "club" | "core" | "rebuild" | "fall" | "crawl"
+  | "chain" | "bite" | "feed" | "stomp" | "drop"
+  | "stoop" | "sweep" | "blast" | "belly" | "drag"
+  | "climb" // the plane creature turning and climbing to lift off again: nothing lands on you
+  | "idle";
+export interface GiantState {
+  kind: GiantKind;
+  /** This fight's giant, for its arrival scene. */
+  id: string;
+  move: GiantMove;
+  /** Columns of your line the move lands on. */
+  at: number[];
+  /** The unit the chain or the bite is for. */
+  target?: string;
+  /** The turn the move was planned on (planning is done once a turn). */
+  planned: number;
+  lastMove?: GiantMove;
+  /** Damage it took in your last turn, by who dealt it (the Batterer's eye goes to the worst). */
+  hurt: Record<string, number>;
+  down?: boolean;
+  fell?: boolean;
+  gone?: boolean;
+  // the Batterer
+  core?: "buried" | "open" | "taken" | "burst";
+  coreCol?: number;
+  dig?: number;
+  flare?: number;
+  heap?: number;
+  starving?: boolean;
+  // the Barger
+  held?: string;
+  eaten?: number;
+  // the plane creature
+  flew?: boolean;
+  /** Turns it has acted, for the ones that keep a rhythm. */
+  beat?: number;
+  /** The card play that last reached its body, and which way in (straight, or through a burst chassis). */
+  bodyPath?: { seq: number; via: "direct" | "chassis" };
+}
+
+export type SpinTier = "glint" | "pair" | "hoard" | "wake";
+export interface SpinResult {
+  tier: SpinTier;
+  reels: string[];
+  text: string;
+  /** Which spin this was (1 for the first of the run). */
+  n: number;
+}
+export interface DragonState {
+  tokens: number;
+  spins: number;
+  found: number;
+  last?: SpinResult;
 }

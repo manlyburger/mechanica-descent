@@ -53,6 +53,7 @@ export function Hud({
   onCodes,
   onHelp,
   onSettings,
+  onMachine,
 }: {
   state: GameState;
   crew: boolean;
@@ -63,6 +64,7 @@ export function Hud({
   onCodes: () => void;
   onHelp: () => void;
   onSettings: () => void;
+  onMachine?: () => void;
 }) {
   const j = jubey(state);
   const inRun = state.phase !== "title";
@@ -111,6 +113,12 @@ export function Hud({
           <Gauge icon="contam" value={String(state.contamination)} label="Contamination" hot={rotCards(state) > 0} zero={state.contamination === 0} />
           {state.cash > 0 && <Gauge icon="cash" value={String(state.cash)} label="Cash" />}
           {state.rs > 0 && <Gauge icon="rs" value={String(state.rs)} label="RS" />}
+          {(state.dragon?.tokens ?? 0) > 0 && (
+            <button className="gauge dragon" onClick={onMachine} title="Dragon tokens: something hums for them" aria-label={`Dragon tokens, ${state.dragon!.tokens}. Open RA-RE's machine.`}>
+              <Icon name="dragon" size={13} />
+              <b>{state.dragon!.tokens}</b>
+            </button>
+          )}
         </div>
       )}
     </header>

@@ -68,6 +68,9 @@ import { mtAfterPlan, mtEnemyPhaseEnd, mtTurnStart, newMt } from "./mt";
 import { burnImmune, rollRigOffer, tickScram, workshopActions, workshopFightEnd, workshopOp, workshopTurnStart } from "./workshop";
 import { isGuardianRoom, levelFightStart, levelFor, levelRoomStart, levelTurnEnd, levelWeight, newLevelState, settleGuardian, spawnGuardian } from "./levels";
 import { newNm, nmFightStart, nmNavigationToll, nmOp, nmOpBlock, nmPackTweaks, nmRoomStart, nmTryOpen, schedule as nmSchedule, type NmOp, type NmRoomId } from "./nightmare";
+import { giantEligible, giantEnemyPhaseEnd, spawnGiant } from "./giants";
+import { canSpin, rollToken, spin } from "./dragon";
+import type { GiantKind } from "./state";
 
 import { isPack, runMeta } from "./record";
 export { SAVE_VERSION, createGame } from "./state";
@@ -287,6 +290,7 @@ function joinStalker(state: GameState) {
 }
 
 function spawnPack(state: GameState) {
+  state.giant = undefined; // v1.6: last room's giant, if any, is behind you
   const odds = riskyOdds(state.room);
   const crazyP = (state.pathRisky ? odds.crazy : 0) + state.extraCrazy;
   const nightP = (state.pathRisky ? odds.nightmare : 0) + state.extraNightmare;
@@ -313,9 +317,14 @@ function spawnPack(state: GameState) {
     }
     for (let i = 0; i < state.pendingInfested; i++) state.queue.push("infested");
   } else if (chance(state, nightP)) {
-    log(state, "Nightmare card: THE RIFLEMEN FILE IN.");
-    for (let i = 0; i < RULES.riflemen; i++) state.queue.push("rifleman");
-    arrive(state);
+    // v1.6: the Nightmare card may be a wreck giant from MT, each once a run, in place of the Riflemen.
+    const giants = giantEligible(state);
+    const card = giants.length ? pick(state, ["riflemen", ...giants]) : "riflemen";
+    if (card === "riflemen") {
+      log(state, "Nightmare card: THE RIFLEMEN FILE IN.");
+      for (let i = 0; i < RULES.riflemen; i++) state.queue.push("rifleman");
+      arrive(state);
+    } else spawnGiant(state, card as GiantKind);
   } else {
     const kinds = [...state.nextPack];
     for (let i = 0; i < state.pendingInfested; i++) kinds.push("infested");
@@ -727,6 +736,9 @@ function finishRoom(state: GameState) {
 
 function toReward(state: GameState) {
   state.wrecks = [];
+  // v1.6: RA-RE's dragon tokens. A giant that fell here makes one likelier. Rolled off to the side of the run's RNG.
+  rollToken(state, state.giant?.fell ? RULES.giantTokenBonus : 0);
+  state.giant = undefined;
   const pool = REWARD_POOL.slice();
   const shown: CardId[] = [];
   const weight = offerWeight; // v1.5: rarity, and the MT set's weight
@@ -800,6 +812,7 @@ function endTurn(state: GameState) {
   }
   if (isOver(state)) return;
   mtEnemyPhaseEnd(state); // v1.5: pins wear down, the watch stands down
+  giantEnemyPhaseEnd(state); // v1.6: stuns on a giant's parts wear off; one that has had long enough leaves
   tickScram(state);
   if (isOver(state)) return;
   arrive(state);
@@ -1042,6 +1055,9 @@ export function reduce(prev: GameState, action: Action): GameState {
     case "nextRoom":
       if (state.phase === "tech") startRoom(state);
       break;
+    case "spin": // v1.6: RA-RE's machine
+      spin(state);
+      break;
     case "scan": {
       if (state.phase !== "player" || state.scanned || state.tap || !canPayEnergy(state, 1, false)) break;
       payEnergy(state, 1, false);
@@ -1137,6 +1153,7 @@ export function legalActions(state: GameState): Action[] {
       break;
     case "route":
       out.push({ type: "pickPath", risky: false }, { type: "pickPath", risky: true });
+      if (canSpin(state)) out.push({ type: "spin" });
       break;
     case "event":
       for (const o of eventView(state)?.options ?? []) if (o.enabled) out.push({ type: "event", option: o.id });
@@ -1175,6 +1192,7 @@ export function legalActions(state: GameState): Action[] {
       break;
     case "decon":
       out.push({ type: "decon", deeper: true }, { type: "decon", deeper: false });
+      if (canSpin(state)) out.push({ type: "spin" });
       break;
     case "tech": {
       const j = jubey(state);
@@ -1196,6 +1214,7 @@ export function legalActions(state: GameState): Action[] {
         out.push({ type: "captive", holder: c.holder, what: "release" });
         if (!c.pilot) out.push({ type: "captive", holder: c.holder, what: "dismantle" });
       }
+      if (canSpin(state)) out.push({ type: "spin" });
       out.push({ type: "nextRoom" });
       break;
     }
@@ -1217,6 +1236,7 @@ function applyQa(state: GameState, cmd: string, n?: number, s?: string) {
     case "nightmare": addNightmare(state, n ?? RULES.nightmareThreshold); break;
     case "heal": repair(state, jubey(state), n ?? 99, "QA"); break;
     case "room": state.room = n ?? 4; break;
+    case "tokens": state.dragon = { ...(state.dragon ?? { spins: 0, found: 0 }), tokens: n ?? 3, found: Math.max(state.dragon?.found ?? 0, n ?? 3) }; break;
     case "rocket":
       if (!state.ownsRocket) {
         state.ownsRocket = true;
@@ -1225,9 +1245,11 @@ function applyQa(state: GameState, cmd: string, n?: number, s?: string) {
       }
       giveRocketAmmo(state, n ?? 0);
       break;
+    case "giant": // v1.6: a clean fight against a wreck giant (s: batterer, barger or deadstick)
     case "fight": {
       // Drop straight into a clean fight against the listed enemies.
       state.event = null;
+      state.giant = undefined;
       state.units = state.units.filter((u) => u.side === "friendly" && u.hp > 0);
       if (!jubey(state)) spawn(state, "jubey", "friendly", 2);
       if (!state.room) state.room = 1;
@@ -1237,7 +1259,8 @@ function applyQa(state: GameState, cmd: string, n?: number, s?: string) {
       state.extension = false;
       state.hallwayDone = true;
       state.hallwayArmed = false;
-      for (const k of list) spawn(state, k as UnitKind, "enemy", freeEnemySlot(state));
+      if (cmd === "giant") spawnGiant(state, (s as GiantKind) || "batterer");
+      else for (const k of list) spawn(state, k as UnitKind, "enemy", freeEnemySlot(state));
       for (const m of state.pendingTeam) spawn(state, m.kind, "enemy", freeEnemySlot(state), { pilot: m.pilot, replacement: m.replacement });
       state.pendingTeam = [];
       if (state.pendingStalker) joinStalker(state);

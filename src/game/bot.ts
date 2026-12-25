@@ -5,6 +5,9 @@ import type { LoadoutPick, ServiceRecord } from "./record";
 import * as WS from "./workshop";
 import { CARDS, ENERGY_UP, HP_UP, RULES, hasTag, type CardId } from "./data";
 import { allies, enemyHitChance, eventView, jubey, legalActions, living, reduce, type Action, type GameState } from "./engine";
+import { chassisOpen, giantIncoming, giantOf, mouthOpen } from "./giants";
+import { canSpin } from "./dragon";
+import type { Unit } from "./state";
 
 export interface BotStyle {
   loadout: LoadoutPick;
@@ -89,7 +92,59 @@ function incoming(s: GameState): number {
     if (!p || (p.type !== "attack" && p.type !== "missile") || p.targetUid !== j?.uid) continue;
     sum += (p.dmg ?? 1) * enemyHitChance(s, e);
   }
+  if (j) sum += giantIncoming(s, j.slot); // v1.6
   return sum;
+}
+
+/** v1.6: what to hit first in a giant: the part that opens it up, else its body. */
+function giantPrime(s: GameState, foes: Unit[]): Unit | undefined {
+  const g = giantOf(s);
+  if (!g) return undefined;
+  const at = (p: string) => foes.find((u) => u.gpart === p);
+  if (g.kind === "batterer") {
+    const missing = ["gunL", "gunR", "eye", "jaw"].some((p) => !at(p));
+    return (g.move === "rebuild" || g.down ? at("hull") : undefined) ?? at("jaw") ?? (missing ? at("heap") : undefined) ?? at("hull");
+  }
+  if (g.kind === "barger") {
+    if (g.held) return at("head") ?? at("body");
+    return (mouthOpen(g) ? at("body") : undefined) ?? (!at("fore") || !at("hind") ? foes.find((u) => u.gpart === "wreck") : undefined) ?? at("head") ?? at("body");
+  }
+  return foes.find((u) => (u.gpart === "chassisL" || u.gpart === "chassisR") && chassisOpen(s, u.gpart)) ?? at("fuse");
+}
+
+/** v1.6: step out of the columns a giant has marked, if there is somewhere safe to go. */
+function dodge(s: GameState, acts: Action[]): { a: Action; score: number } | null {
+  const g = giantOf(s);
+  if (!g) return null;
+  let best: { a: Action; score: number } | null = null;
+  for (const a of acts) {
+    if (a.type !== "command" || (a.cmd !== "shift-left" && a.cmd !== "shift-right")) continue;
+    const u = s.units.find((x) => x.uid === a.uid);
+    if (!u) continue;
+    const here = giantIncoming(s, u.slot);
+    const there = giantIncoming(s, u.slot + (a.cmd === "shift-left" ? -1 : 1));
+    if (here <= there || here === 0) continue;
+    const lethal = here >= u.hp + (u.kind === "jubey" ? s.block : 0);
+    const score = u.kind === "jubey" ? (lethal ? 92 : here >= 3 ? 72 : 40) : lethal ? 66 : 33;
+    if (!best || score > best.score) best = { a, score };
+  }
+  // Jubey's way out is blocked by one of ours: move that one along first (allies shift free).
+  const j = jubey(s);
+  const jHere = j ? giantIncoming(s, j.slot) : 0;
+  if (j && jHere > 0 && s.energy >= RULES.jubeyMoveEnergy) {
+    for (const dir of [-1, 1] as const) {
+      const to = j.slot + dir;
+      if (to < 0 || to > 5 || giantIncoming(s, to) >= jHere) continue;
+      const blocker = living(s, "friendly").find((u) => u.slot === to);
+      if (!blocker) continue;
+      const a = acts.find((x) => x.type === "command" && x.uid === blocker.uid && x.cmd === (dir < 0 ? "shift-left" : "shift-right"));
+      if (!a || giantIncoming(s, to + dir) > giantIncoming(s, to)) continue;
+      const lethal = jHere >= j.hp + s.block;
+      const score = (lethal ? 92 : jHere >= 3 ? 72 : 40) - 1;
+      if (!best || score > best.score) best = { a, score };
+    }
+  }
+  return best;
 }
 
 function combatMove(s: GameState, style: BotStyle): Action {
@@ -100,7 +155,7 @@ function combatMove(s: GameState, style: BotStyle): Action {
   const threat = incoming(s) - s.block;
   const missile = foes.some((e) => e.plan?.type === "missile" && e.plan.targetUid === j.uid);
   const ranked = foes.slice().sort((a, b) => (a.plan?.type === "missile" ? 0 : 1) - (b.plan?.type === "missile" ? 0 : 1) || a.hp - b.hp);
-  const prime = ranked[0];
+  const prime = giantPrime(s, foes) ?? ranked[0]; // v1.6: a giant's weak point before its lowest-HP part
 
   let best: Action = { type: "endTurn" };
   let bestScore = 0;
@@ -108,8 +163,11 @@ function combatMove(s: GameState, style: BotStyle): Action {
     if (score > bestScore) [best, bestScore] = [a, score];
   };
 
+  const step = dodge(s, acts); // v1.6
+  if (step) consider(step.a, step.score);
   for (const a of acts) {
     if (a.type === "command") {
+      if (a.cmd === "burst-core") consider(a, j.hp > 3 || !giantIncoming(s, j.slot) ? 86 : 30); // v1.6
       const u = s.units.find((x) => x.uid === a.uid);
       if (a.cmd === "reset" || a.cmd === "override") consider(a, 90);
       else if (a.cmd === "protect" && u && !u.protect && a.targetId === j.uid) consider(a, 40);
@@ -199,6 +257,7 @@ function combatMove(s: GameState, style: BotStyle): Action {
 
 export function botMove(s: GameState, style: BotStyle): Action {
   const j = jubey(s);
+  if (canSpin(s)) return { type: "spin" }; // v1.6: a token is spent as soon as there is a quiet moment
   switch (s.phase) {
     case "title": case "win": case "dead":
       return { type: "start" };

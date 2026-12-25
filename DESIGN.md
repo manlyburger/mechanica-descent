@@ -1,4 +1,4 @@
-# Mechanica Descent — build notes (v1.5)
+# Mechanica Descent — build notes (v1.6)
 
 Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs mark TUNE LATER is a field in `RULES`.
 
@@ -42,7 +42,195 @@ Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs 
 | `src/ui/Hud.tsx` | v1.5 the top bar (brand, room and level, gauges, panel buttons) and the Settings panel |
 | `src/ui/Icons.tsx` | v1.5 the line icon set |
 | `src/ui/legacy.css` | v1.5 styles for the screens the overhaul did not redraw (crew, codes, workshop, record, help), pointed at the new tokens |
-| `src/game/tests/` | 510 tests: the briefs' scenarios, invariants under random play, save/reload |
+| `src/game/giants.ts` | v1.6 the three wreck giants: their layouts, plans and marks, how damage reaches them, their acts, falling and leaving |
+| `src/game/dragon.ts` | v1.6 dragon tokens and RA-RE's machine: the drop odds, the side dice, spins and what each pays |
+| `src/ui/Giants.tsx` | v1.6 the giants drawn across the enemy lane, and their arrival scenes |
+| `src/ui/Machine.tsx` | v1.6 RA-RE's machine, its reels, and the two jackpot scenes |
+| `src/ui/v16.css` | v1.6 styles for giant lanes, marks on your line, arrivals, the machine and the jackpots |
+| `src/game/tests/` | 544 tests: the briefs' scenarios, invariants under random play, save/reload |
+
+## What v1.6 adds
+
+Prompt 21, in three parts. The "Yes" updated the playable page to v1.5; that page has not been touched for v1.6. The other two parts are RA-RE's slot machine with its dragon tokens, and three of Mechanica Tactical's wreck giants as Nightmare cards.
+
+### The giants: how they come
+
+- **Only as a Nightmare card.** When a red hall draws the Nightmare card, it is now one of the Riflemen or a giant, picked at random. A giant can come only:
+  - from room 4 (`giantFromRoom`);
+  - into an empty lane, with nothing queued;
+  - once per run for each giant.
+  No normal room ever holds one.
+- **It fills the enemy lane.** Each of its six columns is one of its parts, with its own HP and armor. Its body carries the move. The other parts decide where the move lands and how hard. Most parts can be shot off.
+- **Its marks are on your line.** Each column it will hit carries a red tag with the damage, such as "CLUB 3" or "LANDS 3". The marks are worked out from the parts still standing, so shooting off a gun takes its mark away at once. Each part's tile says what it is doing ("FOOD", "OPEN", "TURNED", "×2" uses of the heap), and its sheet says its state.
+- **When it arrives** you gain 1 Madness (`giantMadness`), and a full-screen scene plays for each giant. A tap skips it; with reduced motion it is shorter.
+- **Kill its body and the whole giant comes down.** You get +6 Scrap (`giantScrap`), the next reward shows a rare, and that room's dragon token chance goes up by 25 points (`giantTokenBonus`).
+- **If it still stands after turn 10** (`giantLeave`), it leaves and the room counts as cleared. You can outlast it instead of killing it.
+- **Its parts are not machines to take home.** They leave no wrecks and give no RS. Restraints don't hold them, and the Wall Magnet doesn't pull them.
+
+### The Batterer: it digs out the core under you
+
+From MT 1.26 to 1.28. MT's worst case is this. It beats the ground open for a power core, and the core is under you. Its one eye fixes on whoever hurt it. It builds back what you shoot off from the scrap heaps. When you finally drop it, it falls across your line and keeps crawling.
+
+- **Layout (columns 1 to 6):** left gun, eye, jaw, the Batterer (its hull, the body), right gun, scrap heap.
+- **Dig.** It digs at the column Jubey stood in when it came. Both guns hit that column (2 each, `btDigBlow`) and rubble hits the columns beside it (1). After 3 digs (`btDig`) a power core lies open there.
+- **The core.** Its column on your line glows and says CORE. On its next turn it draws the core in. It mends 8 (`btCoreMend`), and every blow hits 1 harder for the rest of the fight (`btFlare`). Before that, Jubey, within 2 columns of the core, can **Burst core** (1 Energy, a button in the dock). That does 4 to the hull through any armor, and 2 to every unit of yours within a column of the core, Jubey too. After that it starves and swings one gun only.
+- **Club.** If something hurts it for 5 or more in a turn (`btDistract`), it stops digging and clubs instead. Each working gun comes down on a column for 3 (`btBlow`): where its eye looks, and beside it toward the middle. The eye looks at whoever hurt it most that turn, or at Jubey. With the eye shot off it swings at a random column of yours.
+- **Rebuild.** With a part gone and the heap standing, it builds the part back out of junk, twice at most (`btHeapUses`). A junk gun hits 1 harder. While it builds, its hull has no armor. Shoot the heap and it can't rebuild.
+- **Armor.** The hull's 1 armor goes:
+  - when it starts shedding (74% of its HP, `btShed`);
+  - when its jaw is gone;
+  - while it rebuilds;
+  - while it is down.
+- **Fall.** At 20% HP (`btFallAt`) it falls across columns 2 to 5 for 3 (`btFall`). It then crawls, swinging one gun, with its hull open.
+
+### The Barger: first the chain, then the teeth
+
+From MT 1.39 and 1.41. MT's worst case is this. Its chain drags you out of the place you chose to stand and into its mouth, and it holds you there. Whatever it kills it eats, and the wrecks at its feet grow it back.
+
+- **Layout:** a wrecked frame, its forelegs, its head, the Barger (body), its hind legs, a wrecked frame.
+- **Chain.** If nothing stands in front of its teeth (column 3), it throws its chain at whatever of yours stands farthest from them, Jubey on a tie. That unit is hauled into column 3 for 1 (`bgHaul`), swapping places with whatever was there, and held. A held unit can't shift.
+- **Bite.** It bites what it holds, or whatever stands in column 3, for 4 (`bgBite`). If the bite kills anything but Jubey, it eats it and grows: the head first, then the forelegs, then the hind legs. With nothing missing, it mends its body instead. Hit its head for 4 or more in one turn (`bgLetGo`) and it lets go.
+- **Its mouth is open** in any turn it throws the chain, bites or feeds. Its head and body then have no armor, and the head takes 1 more from every hit (`bgThroat`).
+- **Stomp.** After a bite or a meal, or with its head out of action, it stamps on Jubey's column and the one beside it for 2 (`bgStomp`).
+- **Feed.** With a part missing, it eats one of the wrecked frames to grow it back. Foam or a seal on a frame makes it inedible. Shooting the frames first starves it of regrowth.
+- **Drop.** With both pairs of legs gone it drops on columns 2 to 5 for 3 (`bgDrop`), then drags itself.
+
+### Deadstick, the plane creature: it lands on you
+
+From MT 1.40, where it is the lesser plane creature, not the Hauler. MT's worst case is this. It lifts off and comes down on top of you. When it is on the ground its engines and wings sweep the line. The holes in its broken chassis are the only way into its body, and only from the side they face.
+
+- **Layout:** left wing, burst chassis (left), Deadstick (the fuselage, its body), flight deck (its eye), burst chassis (right), right wing.
+- **A rhythm of three turns:** it lands, then a wing or its engines, then it climbs.
+  - **Land** (3, `dsStoop`) on Jubey's column and the one beside it toward the nearer wall. Units there are thrown clear, outward. If something blocks the throw, it takes 1 more (`dsWall`). A step toward the middle clears it. It only lands when both wings and the deck work, and never two turns running.
+  - **Sweep** (1, `dsSweep`) with a wing, or **blast** (1, `dsBlast`) with its engines. Either hits the half of your line with more units on it. The blast pushes units along the line. With the deck shot off it can't see, and picks a side at random.
+  - **Climb:** nothing lands.
+- **The burst chassis are holes into its body.** A hit on either chassis goes to the fuselage instead. The chassis facing you (the left one on odd turns, the right one on even turns) lets the hit in with no armor; the other meets the fuselage's armor. The chassis can't be destroyed. A single card play reaches the fuselage once, not once through each hole.
+- **Belly.** With both wings gone it comes down on its belly across columns 2 to 5 for 3 (`dsBelly`). Then it drags at Jubey's column for 2 (`dsDrag`). Like MT's, it never regrows a part.
+
+### RA-RE's machine and the dragon tokens
+
+- **Nothing shows until you have a token.** No button, gauge or rules line mentions them before then. The first token's log line names it. A small red dragon chip then shows in the top bar for as long as you hold any.
+- **Where tokens come from.** After a won fight, there is a chance of a token:
+  - 1.5% a room until room 8 (`dragonBase`);
+  - from room 9 (`dragonRampFrom`), 3 points more each room (`dragonRamp`), up to 40% (`dragonMax`);
+  - 25 points more in a room where a giant fell.
+  The token and spin rolls use their own dice, made from a hash of the run's RNG. A token or a spin never changes anything else the run rolls.
+- **Where you can spin:** between rooms (the route, the Tech Stop and Decon), never in a fight or an event. Tap the chip, then "Feed it a token".
+- **Every spin pays.** The odds per spin:
+  - **RA-RE WAKES (5%, `spinWake`):** Jubey's max HP +1, a full repair, Threat −5, Madness to 0, +2 RS.
+  - **DRAGON'S HOARD (9%, `spinHoard`):** +15 Scrap and a random rare card into your deck.
+  - **A pair (31%, `spinPair`):** one of +7 Scrap, +1 RS, or the token back for another spin. If Jubey is badly hurt, a full repair can also come up. If you have Threat or Madness, Threat −3 and Madness −2 can also come up.
+  - **A glint (55%):** one of +3 Scrap or +3 Cash. If Jubey is hurt, a 2-point repair can also come up; with Threat, Threat −1; with Madness, Madness −1. A glint never lands on something that would do nothing.
+- **The two jackpots each have their own full-screen scene,** both red and dragon-themed:
+  - **RA-RE WAKES:** two red eyes in the dark, then RA-RE's mask lunges out and splits. Red dragon wings open behind it and the screen goes up in fire.
+  - **DRAGON'S HOARD:** a red dragon sweeps across trailing fire. It comes back to hang over the hoard, breathing fire, while coins and red scales pour down.
+  A tap skips either one; with reduced motion they are shorter.
+- **The bot** feeds the machine whenever it holds a token.
+
+### Readings I had to choose
+
+- **Rare** is RA-RE: black with red chevrons, with the masked head that splits. He is on the machine as a placeholder mask. The red dragons are the jackpots' theme, not a claim that RA-RE is a dragon.
+- **Barger** is the giant MT built as the Gorger and renamed in 1.41.
+- **The plane creature** is the lesser one, Deadstick (MT 1.40), not the 1.41 plane giant (the Hauler).
+- **"No normal room option":** giants never appear as an ordinary room or pack. They come only through the Nightmare card.
+- **"Worst case":** each giant is built around the one thing that goes worst against it in MT: the core under you, being hauled into the mouth, being landed on. MT's own numbers were not used.
+- **"Every spin at least slightly valuable":** the smallest pay is 3 Scrap or Cash, and the small pays only offer what helps you at that moment.
+- **The six-column lane** fits the giants into Descent's board. Deadstick has two burst chassis here, not MT's three, so that each can face one side.
+
+### Open questions
+
+- Is RA-RE a dragon, or are the dragons only the machine's theme? The mask and the jackpot dragons are placeholders.
+- CLAUDE.md says RA-RE appears only through Jubey's Nightmare cards for now. His machine is a second place he appears. Should that line change, or should the machine be reached through a Nightmare card instead?
+- What are the Deadstick's real name and the Barger's final art? The names on the tiles and in the scenes follow MT, and MT marks Deadstick as a placeholder.
+- Should tokens carry between runs, like the service record?
+- Should giants open only after the service record shows a first clean run, or a first Decon?
+- All the giants' lines (arrivals, log, part notes) and the paytable's lines are placeholders.
+
+### Balance
+
+`npm run sim` (2,000 runs a line), share of runs that reach the first Decon:
+
+| Bot | v1.5 | v1.6 |
+| --- | --- | --- |
+| Passive (Lootbox, no machines, no salvage) | 49.1% | 49.6% |
+| Careful + Shabby Lootbox | 64.0% | 64.6% |
+| Careful + AM Mine | 68.7% | 69.3% |
+| Careful + Lil Robobuddy | 70.9% | 71.2% |
+| Careful + Salvor's Satchel | 71.2% | 71.4% |
+| Careful + Warden's Kit | 58.1% | 58.8% |
+| Careful + Veteran's Rig | 69.3% | 69.8% |
+| Careful, no machine cards | 67.0% | 67.5% |
+| Greedy (red halls, strips everything) | 68.2% | 68.2% |
+
+Clean after two legs is 29.7% (29.9% in v1.5), and after three legs 20.3% (18.3%). The first-Decon lines all move by under a point. That comes from tokens: giants cannot come before room 4. Tokens turn up in 4.2% of one-leg runs, 6.7% of two-leg runs and 16.0% of greedy three-leg runs.
+
+**Each room, greedy three-leg runs (1,000 runs):**
+
+| Room | Rooms | Jubey died | HP lost | Turns |
+| --- | --- | --- | --- | --- |
+| The Batterer | 101 | 18.8% | 2.97 | 6.2 |
+| The Barger | 106 | 13.2% | 2.23 | 6.1 |
+| Deadstick | 98 | 8.2% | 2.08 | 5.6 |
+| Red hall pack, room 4 on | 2,743 | 18.2% | 2.08 | 4.1 |
+| The Riflemen | 191 | 8.9% | 1.12 | 5.5 |
+
+The Batterer is as deadly as a deep red-hall pack, the Barger a little less, and Deadstick as safe as the Riflemen. All three cost more HP than any of those. With giants turned off (`giantFromRoom` 999), the same seeds come out 18.0% clean against 19.8%. The gap is inside the noise for 1,000 runs. The giants' rewards (Scrap, a rare, the token chance) roughly pay for their risk.
+
+**The bot alone against each giant** (40 seeds, starter deck, room 6), shown as died / killed it / it left:
+
+| Jubey | Batterer | Barger | Deadstick |
+| --- | --- | --- | --- |
+| 1 Energy, 5 HP (a fresh Jubey) | 0 / 0 / 40 | 15 / 0 / 25 | 16 / 2 / 22 |
+| 2 Energy, 6 HP | 0 / 36 / 4 | 0 / 37 / 3 | 0 / 40 / 0 |
+| 3 Energy, 7 HP | 0 / 40 / 0 | 0 / 40 / 0 | 0 / 40 / 0 |
+
+At one Energy Jubey can only dodge, so the Batterer outlasts him and the other two kill him often. A Jubey with one Tech upgrade beats all three. All the giants' numbers are TENTATIVE fields in `RULES`.
+
+### Checked
+
+- **Tests:** 544 pass. The 34 new ones in `v16.test.ts` cover:
+  - **Giants in general:**
+    - the layouts;
+    - when giants may come, checked in real bot runs too: red halls only, room 4 on, never twice;
+    - no wrecks, restraint or magnet;
+    - leaving after `giantLeave`;
+    - the fall's payout;
+    - a save mid-fight;
+    - an old save with no giant or token in it.
+  - **The Batterer:** dig and rubble, the core opening, the burst and its splash, the core drawn in, rebuilding with the hull open, the heap shot off, the fall.
+  - **The Barger:** the chain's haul and hold, its open mouth, letting go, the bite, feeding (and not on a sealed wreck), the drop.
+  - **Deadstick:** the landing and the throw, the rhythm, the two holes, the once-per-card rule, the belly.
+  - **The bot** against all three at two Energy.
+  - **The machine:**
+    - hidden with no tokens;
+    - spins only between rooms;
+    - the odds curve;
+    - the side dice leaving the run's RNG alone;
+    - every spin paying across 300 spins;
+    - both jackpots;
+    - the bot spinning.
+- **`npm run build`** passes.
+- **Looked at in headless Chrome** at phone 390×844, tablet 1180×820 and phone on its side 844×390:
+  - each arrival scene, at all three sizes;
+  - each giant's board on turn 1 and turn 4;
+  - the Batterer with its core open and the Burst core button;
+  - the machine closed and open;
+  - a pair, and both jackpots, stepped through frame by frame.
+  Fixed on the way:
+  - the Barger's teeth hiding its arrival text;
+  - the Batterer's eye beam drawn under its body;
+  - an empty Deadstick arrival;
+  - mark tags and "gone" tags cut off;
+  - jackpot text hard to read;
+  - tile tags covering part names on a phone on its side;
+  - HP numbers hard to read over the giants' art;
+  - nothing on your line showing where the open core was;
+  - the hoard's dragon gone before the scene settled, and no dragon in RA-RE WAKES;
+  - arrivals and jackpots too big for a phone on its side.
+- **Not tested:**
+  - a real iPad or phone, so nothing is known about the frame rate of the arrival and jackpot scenes, or how they feel;
+  - sound, since the game has none yet;
+  - screen readers beyond the labels on tiles and empty columns.
 
 ## What v1.5 adds
 
@@ -1142,3 +1330,11 @@ Read as: for Descent, item 2: carry Deep Blue Sea's service record (Record96) an
 > Do an overhaul of the UI, look at other game builds for inspiration and also consider popular card video games. It can be customized afterward. You can leave out card art but make simple placeholders if needed / Create a set of cards based on MT mechs, and their weapons. Don't use the weapons as straight conversions, instead focus on their more dramatic game opportunities.
 
 Read as: v1.5 on a new branch from main (v1.4). Part one is the interface overhaul, with settings and tokens so it can be changed afterward. Part two is a card set from Mechanica Tactical's mechs and weapons, built on what those weapons do dramatically rather than on their numbers.
+
+**Prompt 21 (2026-12-25)**, in reply to "Want me to update the playable page so you can try it on the iPad?"
+
+> Yes
+> Add a slot machine featuring Rare, spending dragon tokens. Make every spin at least be slightly valuable, and make 2 wild red dragon-themed big reward animations. Doesnt show up anywhere unless you have them, a semi-secret feature. Tokens a very uncommon special drop unless you last long in a run, then chance ramps up
+> Add Batterer, Barger and plane creature-themed nightmare card encounters, based on worst case scenarios you could encounter while fighting them in MT. Special animation for each when they show up. No normal room option.
+
+Read as: "Yes" updates the playable page to v1.5 (done). The rest is v1.6 on a new branch from v1.5. Rare is RA-RE. Barger is MT's second wreck giant, and the plane creature is MT's Deadstick. Each giant comes only as a Nightmare card in a red hall, never as a normal room.

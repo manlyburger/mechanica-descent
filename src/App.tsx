@@ -20,11 +20,14 @@ import { Route } from "./ui/Route";
 import { Title, Loadout } from "./ui/Start";
 import { newSeed, Log } from "./ui/shared";
 import { Hud, Settings } from "./ui/Hud";
+import { GiantArrival } from "./ui/Giants";
+import { Machine } from "./ui/Machine";
 import { usePrefs } from "./ui/prefs";
 import { Crew } from "./ui/Crew";
 
 import "./ui/legacy.css";
 import "./App.css";
+import "./ui/v16.css";
 const KEY = "mechanica-descent-v11";
 // v1.4: the service record, the run a code replaced, and the record a code replaced. This browser only.
 const RECORD_KEY = "mechanica-descent-record";
@@ -79,6 +82,7 @@ function App() {
   const [crew, setCrew] = useState(false);
   const [codes, setCodes] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [machine, setMachine] = useState(false); // v1.6: RA-RE's machine, only while you hold a token
   const [prefs, setPrefs] = usePrefs();
   const [record, setRecord] = useState<ServiceRecord>(() => seedFromBest(cleanRecord(readJson(RECORD_KEY) ?? blankRecord()), state.best ?? 0));
   const [aside, setAside] = useState<GameState | null>(() => loadableRun(readJson(ASIDE_KEY)));
@@ -134,7 +138,10 @@ function App() {
         onCodes={() => setCodes(!codes)}
         onHelp={() => setHelp(!help)}
         onSettings={() => setSettings(!settings)}
+        onMachine={() => setMachine(true)}
       />
+      {state.phase === "player" && <GiantArrival state={state} calm={prefs.calm} />}
+      {machine && (state.dragon?.tokens || state.dragon?.last) ? <Machine state={state} dispatch={dispatch} calm={prefs.calm} onClose={() => setMachine(false)} /> : null}
       {inRun && <Gear state={state} />}
       {help && <Help />}
       {settings && <Settings prefs={prefs} set={setPrefs} onClose={() => setSettings(false)} />}

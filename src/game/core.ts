@@ -19,6 +19,7 @@ import {
 import type { CardInst, GameState, Plan, Unit, Wreck } from "./state";
 import { clampLost, clampjawAct, loseCaptive } from "./capture";
 import { actSpecial, engaged, fighters, onDamaged, onEnemyKilled, planSpecial, teamOrders } from "./pursuit";
+import { giantAct, giantArmorMod, giantBonus, giantHurt, giantOnKilled, giantPathBlocked, giantPlan, giantRedirect, giantUnkillable } from "./giants";
 import { PILOTED, avoidDeath, commandBonus, creditKill, footAct, frameAct, frameLost, pilotDefense, rec as pilotRec, rollParts, setAwayCaptive } from "./pilots";
 import { setPilot } from "./team";
 import { has as hasGear, laserBonus, missilePod, reload, salvageGear, spendRound } from "./gear";
@@ -297,8 +298,15 @@ export interface DealOpts {
 
 export function deal(state: GameState, target: Unit | undefined, amount: number, src: string, opts: DealOpts = {}): number {
   if (!target || target.hp <= 0 || amount <= 0) return 0;
-  let dmg = mtAmount(state, target, amount) + (target.weak ? 1 : 0); // v1.5: the MT set's modifiers
-  const armor = Math.max(0, target.armor - (opts.pierce ?? 0)) + mtArmor(state, target);
+  const through = giantRedirect(state, target); // v1.6: a burst chassis is a hole into the plane creature's body
+  if (through) {
+    target = through.target;
+    if (giantPathBlocked(state, target, "chassis")) return 0;
+    log(state, `${src} goes in through the burst chassis${through.open ? ", facing you: no armor" : ", turned away"}.`);
+    if (through.open) opts = { ...opts, pierce: 99 };
+  } else if (giantPathBlocked(state, target, "direct")) return 0;
+  let dmg = mtAmount(state, target, amount) + (target.weak ? 1 : 0) + giantBonus(state, target); // v1.5: the MT set's modifiers; v1.6: down the Barger's throat
+  const armor = Math.max(0, target.armor + giantArmorMod(state, target) - (opts.pierce ?? 0)) + mtArmor(state, target);
   if (armor > 0) {
     dmg = Math.max(0, dmg - armor);
     if (dmg === 0) {
@@ -346,6 +354,7 @@ export function deal(state: GameState, target: Unit | undefined, amount: number,
     log(state, "Machine Possum drops and plays dead.");
   }
   onDamaged(state, target);
+  giantHurt(state, target, dmg, opts.attackerUid); // v1.6
   if (target.hp > 0) partHit(state, target, dmg);
   if (target.hp > 0) hardpointKnock(state, target, dmg); // v1.3
   const l = target.leech;
@@ -408,6 +417,10 @@ function rollWeaponFinds(state: GameState, dead: Unit) {
 }
 
 export function kill(state: GameState, u: Unit, killerUid?: string) {
+  if (giantUnkillable(u)) {
+    u.hp = 1; // v1.6: a burst chassis is a hole, not a thing
+    return;
+  }
   u.hp = 0;
   log(state, `${label(u.kind)} down.`);
   if (u.kind === "jubey") {
@@ -427,9 +440,11 @@ export function kill(state: GameState, u: Unit, killerUid?: string) {
 
 function killEnemy(state: GameState, u: Unit) {
   state.tally.kills += 1;
-  const noWreck = onEnemyKilled(state, u) || u.kind === "capsule" || u.kind === "mimic";
+  const giant = !!u.giant; // v1.6: a wreck giant's part leaves nothing of its own; the giant pays when it falls
+  const noWreck = onEnemyKilled(state, u) || u.kind === "capsule" || u.kind === "mimic" || giant;
   onStalkerKilled(state, u);
   nmOnKilled(state, u);
+  giantOnKilled(state, u);
   state.lastKilled = u.kind === "patient" ? state.lastKilled : u.kind;
   if (u.kind === "infested") {
     log(state, "Infested wreck gives nothing.");
@@ -438,7 +453,7 @@ function killEnemy(state: GameState, u: Unit) {
     state.cash += RULES.rifleCash;
     state.madness += RULES.rifleMadness;
     log(state, `+${RULES.rifleCash} Cash off the body. +${RULES.rifleMadness} Madness.`);
-  } else {
+  } else if (!giant) {
     const rsP = RULES.rsDrop * (state.pathRisky ? RULES.riskyRsMult : 1);
     if (u.kind !== "drone" && u.kind !== "capsule" && u.kind !== "relay" && !u.temp && chance(state, rsP)) {
       state.rs += 1;
@@ -447,7 +462,7 @@ function killEnemy(state: GameState, u: Unit) {
     if (!u.temp) rollWeaponFinds(state, u);
   }
   const reserved = !u.temp && !noWreck ? anonEject(state, u) : undefined;
-  if (!u.temp) salvageGear(state, u);
+  if (!u.temp && !giant) salvageGear(state, u);
   if (leavesWreck(u.kind) && !u.temp && !noWreck) addWreck(state, { kind: u.kind, side: "enemy", value: wreckValue(u.kind), src: reserved ? "pilot:" + reserved : undefined });
 
   // Machine Possum: one pull per corpse, capped per encounter.
@@ -680,6 +695,8 @@ export function attackPlan(state: GameState, u: Unit, target?: Unit): Plan {
 }
 
 export function planEnemy(state: GameState, u: Unit): Plan {
+  const gp = giantPlan(state, u); // v1.6: a wreck giant plans as one thing, whatever is stuck to its parts
+  if (gp) return gp;
   if (u.foam || u.stunned > 0) return { type: "disabled" };
   const p = planEnemyCore(state, u);
   if (p.type === "attack" && hasGear(u, "laser")) p.laser = true;
@@ -763,6 +780,7 @@ export function tripMine(state: GameState, u: Unit) {
 }
 
 export function enemyAct(state: GameState, u: Unit) {
+  if (giantAct(state, u)) return; // v1.6: the giant's body moves for all of it; the other parts hold
   if (state.turn >= 2) tripMine(state, u);
   if (u.hp <= 0) return;
   const name = label(u.kind);

@@ -36,7 +36,7 @@ function size(u: Unit) {
  * unless the rig has Heavy Tow Clamps (v1.3) and the frame is worn down or disabled.
  */
 export function restrainable(u: Unit, state?: GameState): boolean {
-  return u.side === "enemy" && is(u, "mechanical") && (size(u) !== "heavy" || heavyOk(u, state));
+  return u.side === "enemy" && is(u, "mechanical") && !u.giant && (size(u) !== "heavy" || heavyOk(u, state)); // v1.6: not a giant's part
 }
 function heavyOk(u: Unit, state?: GameState): boolean {
   return !!state?.rigUpgrades.includes("heavyclamps") && (u.hp <= RULES.heavyClampHp || disabled(u) || !!u.cap);
@@ -44,6 +44,7 @@ function heavyOk(u: Unit, state?: GameState): boolean {
 export function whyNotRestrainable(u: Unit, state?: GameState): string | null {
   if (u.side !== "enemy") return "not an enemy";
   if (!is(u, "mechanical")) return "not a machine";
+  if (u.giant) return "part of a giant: nothing restrains it"; // v1.6
   if (size(u) === "heavy") {
     if (!state?.rigUpgrades.includes("heavyclamps")) return "too heavy for field restraints";
     if (!heavyOk(u, state)) return `Heavy Tow Clamps: ${RULES.heavyClampHp} HP or less, or disabled`;

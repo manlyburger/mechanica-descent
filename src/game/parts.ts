@@ -13,6 +13,7 @@
 //
 // Range: enemy direct fire from four or more columns across loses a step of aim.
 
+import { giantHolds } from "./giants";
 import { RULES, label } from "./data";
 import { chance, is, living, log, pick } from "./core";
 import { longRangeFor } from "./levels";
@@ -92,6 +93,8 @@ export function canShift(state: GameState, u: Unit, dir: -1 | 1): string | null 
   if (u.moved) return "already moved this turn";
   const nails = mtShiftBlock(state, u); // v1.5: Nail Feet
   if (nails) return nails;
+  const held = giantHolds(state, u); // v1.6: in the Barger's teeth
+  if (held) return held;
   const to = u.slot + dir;
   if (to < 0 || to > 5) return "end of the line";
   if (state.units.some((x) => x.side === "friendly" && x.slot === to && x.hp > 0)) return "that column is taken";

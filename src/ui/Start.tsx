@@ -6,10 +6,12 @@ import type { ServiceRecord } from "../game/record";
 
 import { newSeed, type Dispatch } from "./shared";
 import { Packages, RecordLine } from "./Record";
+import { ShaftArt } from "./art";
 
 export function Title({ record, dispatch, onCodes }: { record: ServiceRecord; dispatch: Dispatch; onCodes: () => void }) {
   return (
     <section className="panel hero">
+      <ShaftArt />
       <h1>Mechanica Descent</h1>
       <p className="hook">
         White-and-ivory rig. Abandoned halls. Threat and Madness turn salvage into danger. Decon Bay is the gold light at the

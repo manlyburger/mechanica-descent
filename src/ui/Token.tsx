@@ -2,6 +2,7 @@ import { RULES } from "../game/data";
 import { GEAR, PROX_NAMES, captiveOf, integrityBand, whyNotRestrainable, P, PT, gearLine, type GameState, type Unit } from "../game/engine";
 import { SHORT } from "./shared";
 import { UnitArt } from "./art";
+import { Icon } from "./Icons";
 import * as MV from "../game/movement";
 
 /** v1.0: a telegraphed walk, shown ahead of what it does after. */
@@ -64,6 +65,20 @@ export function statusLines(state: GameState, u: Unit): string[] {
   const cover = PT.coverFrom(state, u);
   if (cover) s.push(`in cover (${SHORT[cover.kind]}): −1 per shot`);
   if (u.weak) s.push("exposed: takes +1");
+  // v1.5: the MT set
+  if ((u.grip ?? -1) >= state.turn && u.side === "enemy") s.push("IN JUBEY'S GRIP: it cannot walk, and it can only shoot Jubey");
+  if ((u.pinned ?? 0) > 0) s.push(`PINNED ${u.pinned}: it cannot walk, and counts as disabled`);
+  if (u.plugged) s.push("BARREL PLUGGED: its next shot bursts inside it");
+  if (u.noShot === state.turn) s.push("NO WEAPON this turn");
+  if ((u.marked ?? -1) >= state.turn) s.push("TRIANGULATED: your cards deal +1 to it, and its cover stops nothing");
+  if (u.kind === "jubey") {
+    const m = state.mt;
+    if (m?.nails === state.turn) s.push("NAIL FEET: +2 armor and harder attacks; no shifting");
+    if (m?.blitz === state.turn) s.push(`SPEED BLITZ: shots land a third less often${m.blitzShifts ? `; ${m.blitzShifts} free shift${m.blitzShifts > 1 ? "s" : ""}` : ""}`);
+    if (m?.cover === state.turn) s.push("COVER STEP: shots at allies beside Jubey hit the plate");
+    if (m?.commit === state.turn) s.push("DOUBLE COMMIT: the next attack hits double");
+    if (m?.unsteady === state.turn) s.push("UNSTEADY: +1 from every hit");
+  }
   if (u.burn) s.push(`burning ${u.burn}`);
   if (u.side === "friendly") {
     if (u.malf === "wrongRepair") s.push("MALFUNCTION: will repair an enemy");
@@ -115,49 +130,156 @@ export function pressTag(state: GameState, col: number): { text: string; due: bo
 
 const GEAR_ICON: Record<string, string> = { missilepod: "⇈", extmag: "▮▮", laser: "◎", reactiveplate: "▣", thermalbaffle: "≋" };
 
+/** v1.5: an enemy's telegraphed action as a badge: an icon, a number, and who it is for. */
+export interface Intent {
+  kind: "attack" | "missile" | "shell" | "chase" | "special" | "idle" | "eject" | "boom";
+  icon: string;
+  value: string;
+  target?: Unit;
+  col?: number; // a shell's column
+  walk?: number; // a telegraphed walk first
+  dmg: number; // what lands if it hits (for incoming totals)
+  blocked?: string; // why it will not happen as shown
+  btag?: string; // the badge word when blocked
+}
+export function intentOf(state: GameState, u: Unit): Intent | null {
+  const p = u.plan;
+  if (!p || u.side !== "enemy" || u.hp <= 0) return null;
+  const t = state.units.find((x) => x.uid === p.targetUid && x.hp > 0);
+  const walk = p.move !== undefined && p.move !== u.slot ? p.move : undefined;
+  const blocked = u.noShot === state.turn ? "NO WEAPON" : u.plugged ? "BARREL PLUGGED: the shot bursts inside it" : undefined;
+  const btag = u.noShot === state.turn ? "NO GUN" : "BURST";
+  if (u.cap) return { kind: "idle", icon: "cap", value: u.cap.state === "secured" ? "HELD" : "HOLD", dmg: 0 };
+  if (p.type === "disabled" || u.foam || u.stunned > 0 || (u.sealed ?? 0) > 0) return { kind: "idle", icon: u.foam ? "foam" : "stun", value: u.foam ? "FOAM" : (u.sealed ?? 0) > 0 ? "SEAL" : "STUN", dmg: 0 };
+  if (p.type === "attack") return { kind: "attack", icon: "target", value: String(p.dmg ?? u.atk), target: t, walk, dmg: blocked ? 0 : (p.dmg ?? u.atk), blocked, btag };
+  if (p.type === "missile") return { kind: "missile", icon: "missile", value: String(p.dmg ?? 3), target: t, walk, dmg: blocked ? 0 : (p.dmg ?? 3), blocked, btag };
+  if (p.type === "shell") return { kind: "shell", icon: "shell", value: `C${(p.col ?? 0) + 1}`, col: p.col, walk, dmg: blocked ? 0 : RULES.mortarDamage, blocked, btag };
+  if (p.type === "chase") return { kind: "chase", icon: "chase", value: "CHASE", target: t, walk, dmg: 0 };
+  if (p.type === "approach" || p.type === "rush") return { kind: "chase", icon: "chase", value: "CLOSE", target: t, walk, dmg: 0 };
+  if (p.type === "eject") return { kind: "eject", icon: "eject", value: "EJECT", dmg: 0 };
+  if (p.type === "detonate") return { kind: "boom", icon: "skull", value: "BOOM", dmg: 0 };
+  if (p.type === "reload") return { kind: "special", icon: "reload", value: "RELOAD", dmg: 0 };
+  if (p.type === "flee") return { kind: "special", icon: "walk", value: "FLEE", dmg: 0 };
+  if (p.type === "reassemble" || p.type === "recover") return { kind: "special", icon: "wrench", value: "MEND", dmg: 0 };
+  return { kind: "special", icon: "hex", value: (p.note ?? p.type).split(/[ :]/)[0].slice(0, 7).toUpperCase(), dmg: 0 };
+}
+/** Damage telegraphed at each friendly unit (if every shot lands): Into the Breach-style warning on the tile. */
+export function incomingAt(state: GameState, u: Unit): number {
+  if (u.side !== "friendly") return 0;
+  let n = 0;
+  for (const e of state.units) {
+    if (e.side !== "enemy" || e.hp <= 0) continue;
+    const it = intentOf(state, e);
+    if (!it) continue;
+    if ((it.kind === "attack" || it.kind === "missile") && it.target?.uid === u.uid) n += it.dmg;
+    if (it.kind === "shell" && it.col === u.slot && !u.elevated) n += it.dmg;
+  }
+  const press = state.lvl.press;
+  if (press && press.col === u.slot && press.at === state.turn && !u.elevated) n += RULES.pressDamage;
+  return n;
+}
+
+/** v1.5: small status marks on a tile; the sheet spells them out. */
+function marks(state: GameState, u: Unit): { icon: string; n?: number; cls?: string; label: string }[] {
+  const m: { icon: string; n?: number; cls?: string; label: string }[] = [];
+  if (u.burn) m.push({ icon: "burn", n: u.burn, cls: "bad", label: `burning ${u.burn}` });
+  if (u.stunned > 0 && u.stunned < 50) m.push({ icon: "stun", cls: "warn", label: "stunned" });
+  if (u.foam) m.push({ icon: "foam", cls: "info", label: "foamed" });
+  if ((u.grip ?? -1) >= state.turn) m.push({ icon: "grip", cls: "info", label: "in Jubey's grip" });
+  if ((u.pinned ?? 0) > 0) m.push({ icon: "pin", n: u.pinned, cls: "info", label: `pinned ${u.pinned}` });
+  if (u.plugged) m.push({ icon: "plug", cls: "info", label: "barrel plugged" });
+  if ((u.marked ?? -1) >= state.turn) m.push({ icon: "mark", cls: "warn", label: "triangulated" });
+  if (u.leech) m.push({ icon: "hex", n: u.leech.count, label: "leech" });
+  if ((u.wedge ?? 0) > 0) m.push({ icon: "cap", n: u.wedge, label: "cockpit wedged" });
+  if (u.weak) m.push({ icon: "mark", cls: "bad", label: "exposed" });
+  return m;
+}
+
+const shortName = (u?: Unit) => (u ? (u.kind === "jubey" ? "JUBEY" : SHORT[u.kind].toUpperCase()) : "");
+
 export function Token({ unit, state, target, open, onClick }: { unit: Unit; state: GameState; target?: boolean; open?: boolean; onClick?: () => void }) {
   const self = unit.side === "friendly";
   const lines = statusLines(state, unit);
   const press = pressTag(state, unit.slot);
+  const it = self ? null : intentOf(state, unit);
+  const inc = self ? incomingAt(state, unit) : 0;
   const alert = unit.plan?.type === "missile" || unit.plan?.type === "eject" || unit.plan?.type === "detonate" || !!unit.malf || (unit.heat ?? 0) >= 2;
-  const cls = ["token", unit.kind, unit.elite ? "elite" : "", state.lvl.press?.col === unit.slot ? (state.lvl.press.at === state.turn ? "press due" : "press") : "", self ? "self" : "", unit.crazy ? "crazy" : "", target ? "target" : "", open ? "open" : "", alert ? "missile" : "", unit.foam || (unit.sealed ?? 0) > 0 ? "muted-unit" : "", unit.elevated ? "elevated" : "", unit.prox ? `prox-${unit.prox}` : "", unit.cap ? "restrained" : "", unit.flying ? "flying" : ""].join(" ");
+  const cls = ["token", unit.kind, self ? "self" : "foe", unit.elite ? "elite" : "", state.lvl.press?.col === unit.slot ? (state.lvl.press.at === state.turn ? "press due" : "press") : "", unit.crazy ? "crazy" : "", target ? "target" : "", open ? "open" : "", alert ? "missile" : "", unit.foam || (unit.sealed ?? 0) > 0 ? "muted-unit" : "", unit.elevated ? "elevated" : "", unit.prox ? `prox-${unit.prox}` : "", unit.cap ? "restrained" : "", unit.flying ? "flying" : "", unit.stalkerId ? "stalker" : ""].join(" ");
+  const hpPct = Math.max(0, Math.min(100, (unit.hp / Math.max(1, unit.maxHp)) * 100));
+  const name = unit.elite ? unit.elite : (unit.kind === "frame" || unit.kind === "pilot" || (unit.kind === "capsule" && unit.role === "runner")) && unit.pilot ? P.rec(state, unit.pilot)?.name ?? SHORT[unit.kind] : SHORT[unit.kind];
+  const mk = marks(state, unit);
   return (
-    <button className={cls} onClick={onClick}>
+    <button className={cls} onClick={onClick} aria-label={`${name}, ${unit.hp} of ${unit.maxHp} HP${unit.armor ? `, armor ${unit.armor}` : ""}. ${lines.slice(0, 3).join(". ")}`}>
+      {it && (
+        <span className={`intent i-${it.kind} ${it.blocked ? "blocked" : ""}`} title={it.blocked ?? planText(state, unit)}>
+          {it.walk !== undefined && <span className="iwalk">→{it.walk + 1}</span>}
+          <Icon name={it.blocked ? "plug" : it.icon} size={11} />
+          <b>{it.blocked ? it.btag : it.value}</b>
+          {it.target && !it.blocked && <span className="itgt">{shortName(it.target)}</span>}
+        </span>
+      )}
+      {inc > 0 && (
+        <span className={`incoming ${inc >= unit.hp + (unit.kind === "jubey" ? state.block : 0) ? "lethal" : ""}`} title={`${inc} damage telegraphed at it if every shot lands`}>
+          <Icon name="target" size={10} />
+          {inc}
+        </span>
+      )}
       <UnitArt kind={unit.kind} enemy={!self} />
       {press && <div className={`presstag${press.due ? " due" : ""}`}>{press.text}</div>}
       <div className="tn">
-        {unit.elite ? unit.elite : ((unit.kind === "frame" || unit.kind === "pilot" || (unit.kind === "capsule" && unit.role === "runner")) && unit.pilot ? P.rec(state, unit.pilot)?.name ?? SHORT[unit.kind] : SHORT[unit.kind])}
+        {name}
         {unit.crazy ? " ✱" : ""}
         {unit.leech ? " ⛭" : ""}
         {unit.pilot && unit.side === "enemy" ? " ●" : ""}
         {unit.stalkerId ? " ◆" : ""}
       </div>
-      {(unit.gear ?? []).some((g) => g.revealed) && (
-        <div className="gearicons" aria-label={gearLine(unit)}>
-          {(unit.gear ?? []).filter((g) => g.revealed).map((g) => (
-            <span key={g.uid} className={`gi ${g.id}${g.id === "missilepod" && g.cd === 0 ? " ready" : ""}`}>
-              {GEAR_ICON[g.id]}
+      <div className="hpline">
+        <span className="hpbar" aria-hidden="true">
+          <i style={{ width: `${hpPct}%` }} className={hpPct <= 34 ? "low" : ""} />
+        </span>
+        <span className="hpn">
+          {unit.hp}/{unit.maxHp}
+        </span>
+        {unit.armor > 0 && (
+          <span className="arm" title={`armor ${unit.armor}: −${unit.armor} per hit`}>
+            <Icon name="armor" size={10} />
+            {unit.armor}
+          </span>
+        )}
+        {unit.kind === "jubey" && state.block > 0 && (
+          <span className="blk" title={`Block ${state.block}`}>
+            <Icon name="block" size={10} />
+            {state.block}
+          </span>
+        )}
+      </div>
+      {(mk.length > 0 || (unit.gear ?? []).some((g) => g.revealed) || (self && !!unit.hardpoints?.length)) && (
+        <div className="marks">
+          {mk.map((x, i) => (
+            <span key={i} className={`mk ${x.cls ?? ""}`} title={x.label}>
+              <Icon name={x.icon} size={10} />
+              {x.n !== undefined && x.n > 0 && x.n < 50 ? x.n : ""}
             </span>
           ))}
+          {(unit.gear ?? [])
+            .filter((g) => g.revealed)
+            .map((g) => (
+              <span key={g.uid} className={`gi ${g.id}${g.id === "missilepod" && g.cd === 0 ? " ready" : ""}`} title={gearLine(unit)}>
+                {GEAR_ICON[g.id]}
+              </span>
+            ))}
+          {self &&
+            (unit.hardpoints ?? []).map((h, i) => (
+              <span key={"h" + i} className={`gi hp ${h}`} title={GEAR[h as keyof typeof GEAR]?.name ?? h}>
+                {GEAR_ICON[h]}
+              </span>
+            ))}
         </div>
       )}
       {unit.plan?.laser && <div className="laserdot" aria-hidden="true" />}
       {unit.prox !== undefined && unit.prox > 0 && !unit.cap && <div className="proxtag">{unit.prox >= RULES.proxEngaged ? "IN REACH" : "CLOSING"}</div>}
       {unit.scramFuse !== undefined ? <div className="proxtag scram">SCRAM {unit.scramFuse}</div> : unit.cap && <div className="proxtag cap">{unit.cap.state === "secured" ? "SECURED" : "SECURING"}</div>}
-      {self && !!unit.hardpoints?.length && (
-        <div className="gearicons hp" aria-label={`hardpoints: ${unit.hardpoints.join(", ")}`}>
-          {unit.hardpoints.map((h, i) => (
-            <span key={i} className={`gi ${h}`}>{GEAR_ICON[h as keyof typeof GEAR_ICON]}</span>
-          ))}
-        </div>
-      )}
-      <div className="th">
-        {unit.hp}/{unit.maxHp}
-        {unit.armor > 0 ? ` ◈${unit.armor}` : ""}
-        {unit.kind === "jubey" && state.block > 0 ? ` +${state.block}` : ""}
-        {unit.burn ? ` 🔥${unit.burn}` : ""}
-      </div>
-      <div className="ti">{lines[0] ?? ""}</div>
+      {self && <div className="ti">{lines[0] ?? ""}</div>}
     </button>
   );
 }

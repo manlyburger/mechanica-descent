@@ -165,6 +165,19 @@ export interface Unit {
   /** v1.3: a bolted missile pod's cooldown, and whether the extended magazine's first shot is spent. */
   podCd?: number;
   extmagUsed?: boolean;
+  // ---- v1.5: the MT card set ----
+  /** Held by Jubey's Electro Grip through this turn number. */
+  grip?: number;
+  /** Barrel Fill: its next shot bursts inside it. */
+  plugged?: boolean;
+  /** Its weapon was blown off or wrenched away: no shot on this turn number. */
+  noShot?: number;
+  /** Enemy turns left that it cannot walk (Wall Magnet, a Disabler legs hit). Counts as disabled. */
+  pinned?: number;
+  /** Triangulated through this turn number: your cards deal more and its cover stops nothing. */
+  marked?: number;
+  /** The contract MF-01 has fired its one rocket. */
+  rocketFired?: boolean;
   // frame
   chassis?: string;
   faults?: string[];
@@ -345,12 +358,26 @@ export interface Wreck {
   abandoned?: string; // chassis class
 }
 
+/** v1.5: what the MT set's cards leave on Jubey and the lanes, keyed by the turn they apply to. */
+export interface MtState {
+  saws: number; // Chainsaw Pods run this fight
+  commit: number; // Double Commit: the next Attack on this turn hits harder
+  unsteady: number; // Double Commit: Jubey takes more from each hit through this turn's enemy phase
+  nails: number; // Nail Feet: embedded through this turn's enemy phase
+  cover: number; // Cover Step: shots at allies beside Jubey hit the plate this turn
+  blitz: number; // Speed Blitz: evasion through this turn's enemy phase
+  blitzShifts: number; // free shifts left this turn
+  watch: { col: number; turn: number } | null; // High Watch
+  drain: number; // Energy the Electro Grip's discharge took from next turn
+}
+
 export interface CardInst {
   uid: string;
   id: CardId;
   variant?: string;
   rounds?: number;
   temp?: boolean; // removed when the fight ends
+  dmg?: number; // v1.5: a Borrowed Gun's damage, set when it is taken
   expires?: number; // room number after which a loaned card is removed
 }
 
@@ -454,6 +481,10 @@ export interface GameState {
   juryRigRoom: number;
   /** v1.3: Energy owed by towing, taken from the next fight's first turn. */
   towDebt: number;
+  /** v1.5: the MT set's turn-scoped effects on Jubey. Reset every fight; absent in older saves. */
+  mt?: MtState;
+  /** v1.5: the card resolving right now (set and cleared inside one action). */
+  cardInPlay?: CardId;
   /** Pilots alive inside wedged wrecks, waiting for someone to cut them out. */
   pinned: { pilot: string; role: UnitKind }[];
   /** Restrained enemies to deal with now that the fight is over. */

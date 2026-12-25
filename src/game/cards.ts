@@ -33,6 +33,7 @@ import {
 } from "./core";
 import type { CardInst, GameState, Unit } from "./state";
 import { defuseBlock, defuseScram } from "./workshop";
+import { afterFreeShift, freeShifts, mt, mtPlay, mtTargets, type Keep } from "./mt";
 import { applyBand, bandTargets, canApprehend, captiveOf, dismantleCaptive, heldBy, loseCaptive, podFits, resolveTap, secured, tapSources, transferCaptive, vacantPod, type TapChoice } from "./capture";
 import { stabilize } from "./pursuit";
 import { has, lockShackles, rec as pilotRec } from "./pilots";
@@ -70,6 +71,10 @@ export function validTargets(state: GameState, card: CardInst): string[] | "colu
       return [...mine.filter((u) => is(u, "machine")), ...foes.filter((u) => is(u, "mechanical"))]
         .filter((u) => !(u.sealed ?? 0))
         .map((u) => u.uid);
+    case "reach":
+    case "gripped":
+    case "gunned":
+      return mtTargets(state, card, def.target); // v1.5: the MT set
   }
 }
 
@@ -172,9 +177,13 @@ export function playCard(state: GameState, cardUid: string, targetId?: string, s
     return;
   }
 
-  let keep: "discard" | "bound" | "gone" | "armed" | "once" = def.exhaust ? "gone" : def.once ? "once" : "discard";
+  let keep: "discard" | "bound" | "gone" | "armed" | "once" | "placed" = def.exhaust ? "gone" : def.once ? "once" : "discard";
 
-  switch (card.id) {
+  // v1.5: the MT set resolves in mt.ts; the card in play lets damage see Triangulate, Nail Feet and Double Commit.
+  state.cardInPlay = card.id;
+  const mtKeep: Keep | undefined = mtPlay(state, card, def, target, slot);
+  if (mtKeep) keep = mtKeep;
+  else switch (card.id) {
     case "GUN":
     case "SLUG": {
       const r = fireRedmouth(state, target);
@@ -287,6 +296,7 @@ export function playCard(state: GameState, cardUid: string, targetId?: string, s
     case "SHEPHERD":
     case "WALKER":
     case "JACK":
+    case "MT_WING":
     case "WARFRAME":
     case "CLAMPJAW":
     case "POD":
@@ -416,8 +426,13 @@ export function playCard(state: GameState, cardUid: string, targetId?: string, s
       break;
   }
 
+  state.cardInPlay = undefined;
+  if (def.cats.includes("Attack") && state.mt && state.mt.commit === state.turn) state.mt.commit = -1; // Double Commit spent
+  if (card.temp) keep = keep === "placed" ? "placed" : "gone"; // a borrowed or generated card never joins the deck
   if (keep === "discard") state.discard.push(card);
-  else if (keep === "gone") state.deck = state.deck.filter((x) => x.uid !== card.uid);
+  else if (keep === "gone") {
+    if (!card.temp) state.deck = state.deck.filter((x) => x.uid !== card.uid);
+  }
   // "bound", "armed" and "once" stay out of the piles for now; the deck still owns them.
 }
 
@@ -528,9 +543,9 @@ export function commandsFor(state: GameState, u: Unit): Command[] {
   for (const dir of [-1, 1] as const) {
     const why = canShift(state, u, dir);
     const jub = u.kind === "jubey";
-    const cost = jub ? RULES.jubeyMoveEnergy : 0;
+    const cost = jub ? (freeShifts(state) > 0 ? 0 : RULES.jubeyMoveEnergy) : 0;
     if (why === "end of the line" || why === "bolted down" || why === "not yours") continue;
-    add(dir < 0 ? "shift-left" : "shift-right", dir < 0 ? "Shift left" : "Shift right", why ?? `${jub ? `${cost} Energy. ` : "Free, once a turn. "}Move one column ${dir < 0 ? "left" : "right"}.`, !why && (!jub || en(cost)));
+    add(dir < 0 ? "shift-left" : "shift-right", dir < 0 ? "Shift left" : "Shift right", why ?? `${jub ? (cost ? `${cost} Energy. ` : "Free (Speed Blitz). ") : "Free, once a turn. "}Move one column ${dir < 0 ? "left" : "right"}.`, !why && (!jub || en(cost)));
   }
   return out;
 }
@@ -589,8 +604,13 @@ export function runCommand(state: GameState, uidOf: string, cmd: string, targetI
       break;
     case "shift-left":
     case "shift-right":
-      if (u.kind === "jubey") payEnergy(state, RULES.jubeyMoveEnergy, true);
-      shift(state, u, cmd === "shift-left" ? -1 : 1);
+      {
+        const free = u.kind === "jubey" && freeShifts(state) > 0; // v1.5: Speed Blitz
+        if (free) mt(state).blitzShifts -= 1;
+        else if (u.kind === "jubey") payEnergy(state, RULES.jubeyMoveEnergy, true);
+        shift(state, u, cmd === "shift-left" ? -1 : 1);
+        if (free) afterFreeShift(state, u);
+      }
       break;
     case "risky": {
       u.leech = undefined;

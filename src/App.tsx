@@ -3,11 +3,8 @@ import { RULES } from "./game/data";
 import {
   SAVE_VERSION,
   createGame,
-  jubey,
   reduce,
-  rotCards,
   installQa,
-  P,
   migrate,
   type GameState,
   type Action,
@@ -21,9 +18,12 @@ import { EventPanel } from "./ui/EventPanel";
 import { Gear, Help } from "./ui/Help";
 import { Route } from "./ui/Route";
 import { Title, Loadout } from "./ui/Start";
-import { newSeed, Chip, Log } from "./ui/shared";
+import { newSeed, Log } from "./ui/shared";
+import { Hud, Settings } from "./ui/Hud";
+import { usePrefs } from "./ui/prefs";
 import { Crew } from "./ui/Crew";
 
+import "./ui/legacy.css";
 import "./App.css";
 const KEY = "mechanica-descent-v11";
 // v1.4: the service record, the run a code replaced, and the record a code replaced. This browser only.
@@ -78,6 +78,8 @@ function App() {
   const [help, setHelp] = useState(false);
   const [crew, setCrew] = useState(false);
   const [codes, setCodes] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [prefs, setPrefs] = usePrefs();
   const [record, setRecord] = useState<ServiceRecord>(() => seedFromBest(cleanRecord(readJson(RECORD_KEY) ?? blankRecord()), state.best ?? 0));
   const [aside, setAside] = useState<GameState | null>(() => loadableRun(readJson(ASIDE_KEY)));
   const [recordAside, setRecordAside] = useState<ServiceRecord | null>(() => {
@@ -117,47 +119,25 @@ function App() {
     if (import.meta.env.DEV || location.search.includes("qa")) installQa(dispatch, () => state);
   }, [state]);
 
-  const j = jubey(state);
   const inRun = state.phase !== "title";
   const stain = Math.min(3, Math.floor(state.contamination / RULES.contamPerRot));
 
   return (
-    <div className={`shell ${state.phase === "player" ? "fighting" : ""} stain-${stain}`}>
-      <header className="top">
-        <div className="titlebar">
-          <div>
-            <span className="brand">MECHANICA</span> <span className="sub">DESCENT</span> <span className="ver">v1.4</span>
-          </div>
-          <span className="topbtns">
-            {inRun && (P.crewCount(state) > 0 || state.items.length > 0 || state.parts > 0) && (
-              <button className="help crewbtn" onClick={() => setCrew(true)}>
-                crew {P.crewCount(state)}
-              </button>
-            )}
-            <button className="help" onClick={() => setCodes(!codes)} aria-expanded={codes}>
-              {codes ? "close" : "codes"}
-            </button>
-            <button className="help" onClick={() => setHelp(!help)} aria-expanded={help}>
-              {help ? "close" : "rules"}
-            </button>
-          </span>
-        </div>
-        {inRun && state.phase !== "loadout" && (
-          <div className="res">
-            <Chip k="Room" v={String(state.room)} />
-            <Chip k="HP" v={`${j ? j.hp : 0}/${state.jubeyMax}`} hot={!!j && j.hp <= 2} />
-            <Chip k="Scrap" v={String(state.scrap)} />
-            <Chip k="RS" v={String(state.rs)} />
-            <Chip k="Cash" v={String(state.cash)} />
-            <Chip k="Threat" v={String(state.threat)} hot={state.threat >= RULES.threatPerDrone} />
-            <Chip k="Mad" v={String(state.madness)} hot={state.madness >= RULES.highMadness} />
-            <Chip k="Teeth" v={`${state.nightmare}/${RULES.nightmareThreshold}`} hot={state.nightmare >= RULES.nightmareThreshold - 2} />
-            <Chip k="Contam" v={String(state.contamination)} hot={rotCards(state) > 0} />
-          </div>
-        )}
-        {inRun && <Gear state={state} />}
-        {help && <Help />}
-      </header>
+    <div className={`shell phase-${state.phase} ${state.phase === "player" ? "fighting" : ""} stain-${stain} ${prefs.calm ? "calm" : ""} ${prefs.lines ? "" : "nolines"}`}>
+      <Hud
+        state={state}
+        crew={crew}
+        codes={codes}
+        help={help}
+        settings={settings}
+        onCrew={() => setCrew(true)}
+        onCodes={() => setCodes(!codes)}
+        onHelp={() => setHelp(!help)}
+        onSettings={() => setSettings(!settings)}
+      />
+      {inRun && <Gear state={state} />}
+      {help && <Help />}
+      {settings && <Settings prefs={prefs} set={setPrefs} onClose={() => setSettings(false)} />}
       {codes && (
         <Codes
           state={state}
@@ -210,7 +190,7 @@ function App() {
       {state.phase === "tech" && <Tech state={state} dispatch={dispatch} />}
       {(state.phase === "win" || state.phase === "dead") && <End state={state} record={record} dispatch={dispatch} />}
 
-      {inRun && <Log lines={state.log} />}
+      {inRun && state.phase !== "player" && <Log lines={state.log} />}
       {crew && <Crew state={state} dispatch={dispatch} onClose={() => setCrew(false)} />}
     </div>
   );

@@ -28,6 +28,7 @@ import { afterCover, partDown, partHit, rangeSteps } from "./parts";
 import { moveBeforeAct, planMoves } from "./movement";
 import { casketAct, nmOnKilled, nmPlan } from "./nightmare";
 import { hardpointKnock } from "./workshop";
+import { marked, mf01Act, mtAmount, mtArmor, mtBeforeShot, mtCover, mtEvade, mtGripTarget, mtWatch, pinned } from "./mt";
 
 /** Scrap a wreck of this kind holds. */
 export function wreckValue(kind: UnitKind): number {
@@ -82,7 +83,7 @@ export function is(u: Unit, tag: Tag): boolean {
   return hasTag(u.kind, tag);
 }
 export function disabled(u: Unit): boolean {
-  return !!u.foam || (u.sealed ?? 0) > 0 || u.stunned > 0;
+  return !!u.foam || (u.sealed ?? 0) > 0 || u.stunned > 0 || pinned(u); // v1.5: a pinned machine counts as disabled
 }
 export function allies(state: GameState, kind?: UnitKind): Unit[] {
   return living(state, "friendly").filter((u) => u.kind !== "jubey" && (!kind || u.kind === kind));
@@ -290,19 +291,22 @@ export interface DealOpts {
   unsurvivable?: boolean;
   /** Direct fire: cover takes a point off it. */
   ranged?: boolean;
+  /** v1.5: armor this hit ignores (Heavy Calibre Cannon). */
+  pierce?: number;
 }
 
 export function deal(state: GameState, target: Unit | undefined, amount: number, src: string, opts: DealOpts = {}): number {
   if (!target || target.hp <= 0 || amount <= 0) return 0;
-  let dmg = amount + (target.weak ? 1 : 0);
-  if (target.armor > 0) {
-    dmg = Math.max(0, dmg - target.armor);
+  let dmg = mtAmount(state, target, amount) + (target.weak ? 1 : 0); // v1.5: the MT set's modifiers
+  const armor = Math.max(0, target.armor - (opts.pierce ?? 0)) + mtArmor(state, target);
+  if (armor > 0) {
+    dmg = Math.max(0, dmg - armor);
     if (dmg === 0) {
       log(state, `${src} hits ${label(target.kind)}. Armor stops it.`);
       return 0;
     }
   }
-  if (opts.ranged) {
+  if (opts.ranged && !marked(state, target)) {
     dmg = afterCover(state, target, dmg, src);
     if (dmg <= 0) return 0;
   }
@@ -576,17 +580,20 @@ export function enemyHitChance(state: GameState, u?: Unit, target?: Unit): numbe
   const base = 1 - miss;
   const sight = laserBonus(u);
   // The sight works inside the existing limits: it never lifts a shot past the cap.
-  return sight > 0 ? Math.max(base, Math.min(RULES.hitCap, base + sight)) : base;
+  return mtEvade(state, target, sight > 0 ? Math.max(base, Math.min(RULES.hitCap, base + sight)) : base);
 }
 
 /** One enemy's turn: its action, then anything bolted on that fires by itself. */
 export function enemyTurn(state: GameState, u: Unit) {
   const free = !(u.stunned > 0 || u.foam || (u.sealed ?? 0) > 0 || (u.pacified ?? 0) > 0 || u.cap);
+  if (mtWatch(state, u, free)) return; // v1.5: High Watch on its column
   // v1.0: the telegraphed walk comes first. A chase is the whole turn.
   if (free && moveBeforeAct(state, u)) {
     if (state.turn >= 2) tripMine(state, u);
+    mtWatch(state, u, free); // walked into a watched column
     return;
   }
+  if (mtWatch(state, u, free)) return;
   enemyAct(state, u);
   // The Gunner Mech's second burst: same plan, its own aim roll, its own round.
   if (free && u.kind === "gunner" && u.plan?.type === "attack" && u.hp > 0 && state.units.includes(u) && (u.ammo ?? 1) > 0 && state.phase === "player") {
@@ -736,7 +743,7 @@ function redirect(state: GameState, attacker: Unit, tgt: Unit): Unit {
     log(state, `Panic Jack throws itself in front of ${label(tgt.kind)}.`);
     return jack;
   }
-  return tgt;
+  return mtCover(state, tgt) ?? tgt; // v1.5: Cover Step
 }
 
 function crazyDmg(base: number, crazy: boolean, state: GameState): number {
@@ -849,6 +856,7 @@ export function enemyAct(state: GameState, u: Unit) {
     }
     case "shell": {
       const col = plan.col ?? -1;
+      if (mtBeforeShot(state, u, RULES.mortarDamage)) return; // v1.5: no weapon, or a plugged tube
       spendRound(state, u);
       if (!chance(state, enemyHitChance(state, u))) {
         log(state, `The Mortar Mech's shell lands short of column ${col + 1}.`);
@@ -878,6 +886,10 @@ export function enemyAct(state: GameState, u: Unit) {
       break;
   }
 
+  if (u.noShot === state.turn) { // v1.5: its weapon was blown off or wrenched away this turn
+    mtBeforeShot(state, u, 0);
+    return;
+  }
   // Melee is a matter of range: no blow lands before the unit is Engaged.
   if (is(u, "melee") && !engaged(u)) {
     u.prox = Math.min(RULES.proxEngaged, (u.prox ?? 0) + 1);
@@ -885,7 +897,7 @@ export function enemyAct(state: GameState, u: Unit) {
     return;
   }
   // Attack (also the fallback when a planned counter is no longer possible).
-  let tgt = unit(state, plan.targetUid);
+  let tgt = mtGripTarget(state, u) ?? unit(state, plan.targetUid); // v1.5: in the Electro Grip, it can only shoot Jubey
   if (!tgt || tgt.side !== "friendly" || !targetable(state, u).includes(tgt)) tgt = pickTarget(state, u);
   if (u.crazy && chance(state, RULES.crazyFriendlyFire)) {
     const own = living(state, "enemy").filter((a) => a.uid !== u.uid && Math.abs(a.slot - u.slot) <= 1);
@@ -901,6 +913,7 @@ export function enemyAct(state: GameState, u: Unit) {
     return;
   }
   const missile = u.missiles > 0 && u.lock >= 2;
+  if (!is(u, "melee") && mtBeforeShot(state, u, missile ? (u.kind === "lvl2" ? 6 : 3) : Math.max(1, u.atk - (partDown(u, "weapon") ? 1 : 0)))) return; // v1.5
   if (missile) {
     u.lock = 0;
     u.missiles -= 1;
@@ -1135,6 +1148,9 @@ export function allyAct(state: GameState, a: Unit) {
     return;
   }
   switch (a.kind) {
+    case "mf01":
+      mf01Act(state, a, (x) => nearestEnemy(state, x), (x, t, d) => machineAttack(state, x, t, d));
+      break;
     case "scared":
     case "patient":
       machineAttack(state, a, nearestEnemy(state, a), a.atk);

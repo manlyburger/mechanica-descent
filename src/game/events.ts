@@ -3,7 +3,7 @@
 // Every random outcome is rolled once when the event opens and stored in
 // event.data, so closing and reopening the screen can never reroll it.
 
-import { CHOICES, DAMAGE_NOTES, REWARD_POOL, CARDS, RULES, SCARED_STORY, label, type ChoiceId, type UnitKind } from "./data";
+import { CHOICES, DAMAGE_NOTES, REWARD_POOL, offerable, CARDS, RULES, SCARED_STORY, label, type ChoiceId, type UnitKind } from "./data";
 import {
   addCard,
   addScrap,
@@ -514,7 +514,7 @@ export function resolveEvent(state: GameState, option: string, flow: Flow) {
         }
         addScrap(state, 4 + (hasAlly(state, "shepherd") ? 1 : 0), "Stripped the Patient Machine");
         if (d.part) {
-          const id = pick(state, REWARD_POOL.filter((c) => CARDS[c].rarity === "uncommon"));
+          const id = pick(state, REWARD_POOL.filter((c) => CARDS[c].rarity === "uncommon" && offerable(c)));
           addCard(state, id);
           log(state, `One component is worth keeping whole: ${CARDS[id].name} added to the deck.`);
         }

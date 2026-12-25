@@ -1,0 +1,157 @@
+/* v1.5 design system: fonts, tokens and themes.
+ *
+ * To restyle the game, change the tokens here. Each theme is one block of variables;
+ * add a block for a new theme and list it in THEMES in src/ui/prefs.ts. Components in
+ * App.css read only these variables, never raw colours.
+ *
+ * The type is the same as Mechanica Tactical's HUD (carried from the Jubey Combat
+ * Sandbox): Michroma for labels, Chakra Petch for text, Kanit italic for display.
+ * The fonts are bundled (no network), latin subset, woff2 only.
+ */
+
+@font-face { font-family: "Chakra Petch"; font-style: normal; font-weight: 400; font-display: swap; src: url("../../node_modules/@fontsource/chakra-petch/files/chakra-petch-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Chakra Petch"; font-style: normal; font-weight: 500; font-display: swap; src: url("../../node_modules/@fontsource/chakra-petch/files/chakra-petch-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Chakra Petch"; font-style: normal; font-weight: 700; font-display: swap; src: url("../../node_modules/@fontsource/chakra-petch/files/chakra-petch-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Michroma"; font-style: normal; font-weight: 400; font-display: swap; src: url("../../node_modules/@fontsource/michroma/files/michroma-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Kanit"; font-style: italic; font-weight: 800; font-display: swap; src: url("../../node_modules/@fontsource/kanit/files/kanit-latin-800-italic.woff2") format("woff2"); }
+
+/* ---------- Descent (default): soot, ivory rig, Decon gold, rust ---------- */
+:root,
+[data-theme="descent"] {
+  color-scheme: dark;
+  --bg: #0b0a08;
+  --bg-2: #14110d;
+  --bg-glow: rgba(226, 176, 74, 0.07); /* the gold light at the bottom */
+  --plate: rgba(24, 21, 16, 0.94);
+  --plate-solid: #18150f;
+  --plate-2: #211c15;
+  --plate-3: #2b241a;
+  --line: rgba(236, 226, 204, 0.14);
+  --line-hi: rgba(236, 226, 204, 0.3);
+  --text: #ece2cc;
+  --muted: #a39782;
+  --dim: #6f6554;
+  --accent: #e2b04a; /* Decon gold: primary actions, your turn */
+  --accent-ink: #1b1407;
+  --accent-rgb: 226, 176, 74;
+  --hazard: #f0b429;
+  --hazard-ink: #17130a;
+  --danger: #e2553a; /* rust: damage, enemy intent, the red hall */
+  --danger-deep: #8a2a1c;
+  --danger-rgb: 226, 85, 58;
+  --ok: #8fc46b;
+  --info: #7fc8c6; /* teal: your machines, restraints */
+  --info-rgb: 127, 200, 198;
+  --night: #c2384a; /* Nightmare */
+  --violet: #b08ad8;
+  --shield: #8fb4cf; /* block and armor */
+  --hp: #d9c79e;
+  --hp-low: #e2553a;
+
+  /* Card frames, by first category */
+  --c-attack: #c4512f;
+  --c-defense: #5f8aa3;
+  --c-utility: #c9a646;
+  --c-machine: #6fa36b;
+  --c-attach: #c7895a;
+  --c-equip: #d8ccb2;
+  --c-consumable: #d08a3a;
+  --c-structure: #a09378;
+  --c-reaction: #a77cc0;
+  --c-modifier: #7f98cc;
+  --c-night: #a3293a;
+  --c-auto: #d1b84b;
+  --c-mt: #19c2d8; /* the MT set's mark: Mechanica Tactical's cyan */
+
+  --f-display: "Kanit", "Arial Black", "Helvetica Neue", Arial, sans-serif;
+  --f-label: "Michroma", "Eurostile", "Bank Gothic", "Trebuchet MS", Arial, sans-serif;
+  --f-body: "Chakra Petch", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --fs: 1; /* text scale, set by the Settings panel */
+  --skew: -12deg; /* the HUD's slant: buttons, bars, pips */
+  --r: 3px;
+  --gap: 8px;
+  --tile-h: clamp(100px, 15dvh, 150px); /* a unit tile on a phone: taller when the screen is */
+  --card-w: 76px; /* a card in the hand on a phone */
+  --shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+
+/* ---------- Seabase: Mechanica Tactical's HUD (ink, cyan, hazard yellow) ---------- */
+[data-theme="seabase"] {
+  --bg: #07121c;
+  --bg-2: #0b1a28;
+  --bg-glow: rgba(25, 224, 245, 0.07);
+  --plate: rgba(14, 34, 50, 0.9);
+  --plate-solid: #0e2232;
+  --plate-2: #16334a;
+  --plate-3: #1d4260;
+  --line: rgba(190, 230, 255, 0.2);
+  --line-hi: rgba(190, 230, 255, 0.42);
+  --text: #eef8ff;
+  --muted: #a3bccf;
+  --dim: #6d8799;
+  --accent: #19e0f5;
+  --accent-ink: #04161d;
+  --accent-rgb: 25, 224, 245;
+  --hazard: #ffc31a;
+  --hazard-ink: #17181a;
+  --danger: #ff4a3d;
+  --danger-deep: #8a1d18;
+  --danger-rgb: 255, 74, 61;
+  --ok: #5ee07a;
+  --info: #2ad4c8;
+  --info-rgb: 42, 212, 200;
+  --night: #ff5a7a;
+  --violet: #b9a0ff;
+  --shield: #8dffb0;
+  --hp: #e8f6ff;
+  --hp-low: #ff5a4a;
+  --c-attack: #ff6a4a;
+  --c-defense: #5aa8ff;
+  --c-utility: #ffd04a;
+  --c-machine: #5ee07a;
+  --c-attach: #ffa86a;
+  --c-equip: #d6ecfa;
+  --c-consumable: #ffb04a;
+  --c-structure: #9fb4c4;
+  --c-reaction: #c59aff;
+  --c-modifier: #7fa8ff;
+  --c-night: #ff3d6a;
+  --c-auto: #ffe25a;
+  --c-mt: #19e0f5;
+}
+
+/* ---------- base ---------- */
+* { box-sizing: border-box; }
+html, body, #root {
+  margin: 0;
+  min-height: 100%;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--f-body);
+  font-size: calc(15px * var(--fs));
+  line-height: 1.4;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+body {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  background:
+    radial-gradient(120% 60% at 50% 115%, var(--bg-glow), transparent 70%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.012) 0 1px, transparent 1px 3px),
+    linear-gradient(var(--bg), var(--bg-2));
+  background-attachment: fixed;
+}
+button { touch-action: manipulation; font: inherit; color: inherit; }
+h1, h2, h3 { margin: 0; font-weight: 400; }
+p { margin: 6px 0; }
+.muted { color: var(--muted); }
+.dim { color: var(--dim); }
+.small { font-size: 0.8em; }
+.label { font-family: var(--f-label); font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+.shell.calm *, .shell.calm *::before, .shell.calm *::after { animation: none !important; transition: none !important; }

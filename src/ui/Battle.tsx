@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CARDS, RULES, VARIANTS, cardName, cardText, label } from "../game/data";
+import { CARDS, RULES, VARIANTS, cardName, label } from "../game/data";
 import {
   canPlay,
   commandsFor,
@@ -18,8 +18,10 @@ import {
 } from "../game/engine";
 
 import { shiftPreview } from "./shiftPreview";
-import { pressTag, statusLines, Token } from "./Token";
-import { pct, CardView, type Dispatch } from "./shared";
+import { intentOf, planText, pressTag, statusLines, Token } from "./Token";
+import { isFlavor, pct, CardView, Log, SHORT, type Dispatch } from "./shared";
+import { Icon } from "./Icons";
+import { freeShifts } from "../game/mt";
 
 export type Pending = { cmd: Command } | null;
 
@@ -28,6 +30,7 @@ export function Battle({ state, dispatch }: { state: GameState; dispatch: Dispat
   const [inspect, setInspect] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending>(null);
   const [shiftCmd, setShiftCmd] = useState<string | null>(null);
+  const [feed, setFeed] = useState(false);
   const sel = state.hand.find((c) => c.uid === selUid) ?? null;
   const def = sel ? CARDS[sel.id] : null;
   const targets = sel && canPlay(state, sel) ? validTargets(state, sel) : null;
@@ -88,6 +91,7 @@ export function Battle({ state, dispatch }: { state: GameState; dispatch: Dispat
     }
   };
 
+  const noneLeft = state.hand.every((c) => !canPlay(state, c));
   const glow = (u: Unit) => (pending ? !!cmdTargets?.includes(u.uid) : !!sel && ((targets === "column" && u.side === "enemy") || (Array.isArray(targets) && targets.includes(u.uid))));
   const no = sel ? whyNot(state, sel) : null;
   const prompt = pending
@@ -97,23 +101,30 @@ export function Battle({ state, dispatch }: { state: GameState; dispatch: Dispat
       : no
         ? `Can't play: ${no}.`
         : targets === "column"
-          ? "Tap the centre column."
+          ? "Tap a column of the enemy lane."
           : Array.isArray(targets)
             ? "Tap a highlighted unit."
-            : "Tap the card again to play.";
+            : "Tap Play, or the card again.";
 
   const lane = (side: Unit[], isEnemy: boolean) => (
-    <div className={`lane ${isEnemy ? "enemy" : ""}`}>
+    <div className={`lane ${isEnemy ? "enemy" : "friendly"}`}>
       {Array.from({ length: RULES.lanes }, (_, i) => {
         const u = side.find((e) => e.slot === i);
         if (!u && !isEnemy && destination === i) {
-          return <span key={i} className="token empty shift-dest">Shift to<br />col {i + 1}</span>;
+          return (
+            <span key={i} className="token empty shift-dest">
+              <Icon name="walk" size={14} />
+              Shift to col {i + 1}
+            </span>
+          );
         }
         if (!u) {
           const pt = pressTag(state, i);
+          const tgt = isEnemy && sel && targets === "column";
           return (
-            <button key={i} className={`token empty ${isEnemy && sel && targets === "column" ? "target" : ""}${pt ? ` press${pt.due ? " due" : ""}` : ""}`} onClick={() => tapEmpty(i)} aria-label={pt ? `empty column, ${pt.due ? "press slams this turn" : pt.text.slice(2).toLowerCase()}` : "empty column"}>
+            <button key={i} className={`token empty ${tgt ? "target" : ""}${pt ? ` press${pt.due ? " due" : ""}` : ""}`} onClick={() => tapEmpty(i)} aria-label={pt ? `empty column ${i + 1}, ${pt.due ? "press slams this turn" : pt.text.slice(2).toLowerCase()}` : `empty column ${i + 1}`}>
               {pt && <div className={`presstag${pt.due ? " due" : ""}`}>{pt.text}</div>}
+              <span className="colnum">{i + 1}</span>
             </button>
           );
         }
@@ -122,22 +133,101 @@ export function Battle({ state, dispatch }: { state: GameState; dispatch: Dispat
     </div>
   );
 
-  return (
-    <section className="panel battle">
-      {state.team.introduced && enemies.some((u) => u.pilot || u.kind === "relay") && <TeamBar state={state} />}
-      <div className="lane-label">
-        ENEMY LANE · aim {pct(enemyHitChance(state))}
-        {state.queue.length ? ` · ${state.queue.length} inbound` : ""}
-        {state.extension ? " · WRONG HALLWAY" : ""}
-        {state.lvl.press ? ` · PRESS over column ${state.lvl.press.col + 1}${state.lvl.press.at === state.turn ? ": SLAMS THIS TURN" : `, turn ${state.lvl.press.at}`}` : ""}
+  const sheet = state.tap ? (
+    <div className="sheet">
+      <div className="sheet-head">
+        <b>Memory Tap connected</b>
+        <span>choose one read</span>
       </div>
-      {lane(enemies, true)}
-      <div className="lane-label">FRIENDLY LANE</div>
-      {lane(friends, false)}
+      {tapCommands(state).map((c) => (
+        <button key={c.cmd} className="btn mini" onClick={() => dispatch({ type: "command", uid: "tap", cmd: c.cmd })}>
+          {c.label}
+          <small>{c.detail}</small>
+        </button>
+      ))}
+    </div>
+  ) : inspected ? (
+    <div className={`sheet ${inspected.side === "enemy" ? "foe" : "self"}`}>
+      <div className="sheet-head">
+        <b>
+          {label(inspected.kind)}
+          {inspected.variant ? ` (${VARIANTS.find((v) => v.id === inspected.variant)?.name})` : ""}
+          {inspected.crazy ? " [CRAZY]" : ""}
+        </b>
+        <span>
+          {inspected.hp}/{inspected.maxHp} HP{inspected.armor ? ` · ${inspected.armor} armor` : ""}
+          {inspected.atk ? ` · ${inspected.atk} dmg` : ""}
+        </span>
+        <button className="ib close" onClick={clear} aria-label="Close">
+          <Icon name="close" size={14} />
+        </button>
+      </div>
+      {statusLines(state, inspected).map((l, i) => (
+        <div key={i} className="sheet-line">
+          {l}
+        </div>
+      ))}
+      {shift && destination !== null && (
+        <div className="shift-preview">
+          <div aria-live="polite" aria-atomic="true">
+            <strong>Shift preview · column {destination + 1}</strong>
+            {shiftPreview(state, inspected, destination).map((line, i) => (
+              <div key={i}>{line}</div>
+            ))}
+          </div>
+          <button
+            className="btn mini gold"
+            onClick={() => {
+              dispatch({ type: "command", uid: inspected.uid, cmd: shift.cmd });
+              clear();
+            }}
+          >
+            Confirm shift · {freeShifts(state) > 0 ? "free (Speed Blitz)" : state.energy >= RULES.jubeyMoveEnergy ? `${RULES.jubeyMoveEnergy} Energy` : "use cell charge"}
+          </button>
+          <button className="btn mini" onClick={() => setShiftCmd(null)}>
+            Cancel
+          </button>
+        </div>
+      )}
+      {commands.map((c) => (
+        <button key={c.cmd} className="btn mini" disabled={!c.enabled} onClick={() => runCmd(c)}>
+          {inspected.kind === "jubey" && (c.cmd === "shift-left" || c.cmd === "shift-right") ? `Preview ${c.label.toLowerCase()}` : c.label}
+          <small>{c.detail}</small>
+        </button>
+      ))}
+    </div>
+  ) : null;
 
-      {(state.wrecks.length > 0 || state.ejected) && (
-        <div className="floor">
-          {state.wrecks.length > 0 && <span>Wreckage on the floor: {state.wrecks.length}</span>}
+  const intents = enemies.map((u) => ({ u, it: intentOf(state, u) })).filter((x) => x.it && x.it.kind !== "idle");
+  const latest = latestLines(state.log, 3);
+
+  return (
+    <section className={`battle ${sel ? "aiming" : ""} ${inspected || state.tap ? "inspecting" : ""}`}>
+      <div className="field">
+        {state.team.introduced && enemies.some((u) => u.pilot || u.kind === "relay") && <TeamBar state={state} />}
+        <div className="lanehead enemy">
+          <span className="label">Enemy lane</span>
+          <span className="aimtag" title="Chance an ordinary enemy shot lands this turn">
+            <Icon name="target" size={11} /> aim {pct(enemyHitChance(state))}
+          </span>
+          {state.queue.length > 0 && <span className="tag warn">{state.queue.length} inbound</span>}
+          {state.extension && <span className="tag bad">WRONG HALLWAY</span>}
+          {state.lvl.press && (
+            <span className={`tag ${state.lvl.press.at === state.turn ? "bad" : "warn"}`}>
+              <Icon name="press" size={11} /> PRESS col {state.lvl.press.col + 1}
+              {state.lvl.press.at === state.turn ? ": SLAMS THIS TURN" : ` · turn ${state.lvl.press.at}`}
+            </span>
+          )}
+        </div>
+        <div className="lanes">
+          {lane(enemies, true)}
+          <Threats state={state} focus={inspect} />
+          {lane(friends, false)}
+        </div>
+        <div className="lanehead friendly">
+          <span className="label">Your line</span>
+          {state.minesArmed > 0 && <span className="tag">AM Mine armed</span>}
+          {(state.wrecks.length > 0 || state.ejected) && <span className="tag">Wrecks {state.wrecks.length}</span>}
           {eject && (
             <button className="btn mini gold" disabled={!eject.enabled} onClick={() => dispatch({ type: "command", uid: "ejected", cmd: "retrieve" })}>
               {eject.label}
@@ -145,107 +235,98 @@ export function Battle({ state, dispatch }: { state: GameState; dispatch: Dispat
             </button>
           )}
         </div>
-      )}
+        <button className="ticker" onClick={() => setFeed(true)} aria-label="Open the log">
+          <span className="label">{recap.length ? "Last round" : "Log"}</span>
+          <span className="tick">
+            {(recap.length ? recap.slice(0, 3) : latest).map((l, i) => (
+              <span key={i}>{l}</span>
+            ))}
+          </span>
+          <Icon name="log" size={14} />
+        </button>
+      </div>
 
-      {state.tap && (
-        <div className="sheet">
-          <div className="sheet-head">
-            <b>Memory Tap connected</b>
-            <span>choose one read</span>
-          </div>
-          {tapCommands(state).map((c) => (
-            <button key={c.cmd} className="btn mini" onClick={() => dispatch({ type: "command", uid: "tap", cmd: c.cmd })}>
-              {c.label}
-              <small>{c.detail}</small>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {inspected && !state.tap && (
-        <div className="sheet" ref={(el) => el?.scrollIntoView({ block: "end", behavior: "smooth" })}>
-          <div className="sheet-head">
-            <b>
-              {label(inspected.kind)}
-              {inspected.variant ? ` (${VARIANTS.find((v) => v.id === inspected.variant)?.name})` : ""}
-              {inspected.crazy ? " [CRAZY]" : ""}
-            </b>
-            <span>
-              {inspected.hp}/{inspected.maxHp} HP{inspected.armor ? ` · ${inspected.armor} armor` : ""}{inspected.atk ? ` · ${inspected.atk} dmg` : ""}
-            </span>
-          </div>
-          {statusLines(state, inspected).map((l, i) => (
-            <div key={i} className="sheet-line">
-              {l}
-            </div>
-          ))}
-          {shift && destination !== null && (
-            <div className="shift-preview">
-              <div aria-live="polite" aria-atomic="true">
-                <strong>Shift preview · column {destination + 1}</strong>
-                {shiftPreview(state, inspected, destination).map((line, i) => <div key={i}>{line}</div>)}
-              </div>
-              <button className="btn mini gold" onClick={() => {
-                dispatch({ type: "command", uid: inspected.uid, cmd: shift.cmd });
-                clear();
-              }}>
-                Confirm shift · {state.energy >= RULES.jubeyMoveEnergy ? `${RULES.jubeyMoveEnergy} Energy` : "use cell charge"}
+      <aside className="intel">
+        {sheet ?? (
+          <div className="known">
+            <div className="label">Known intentions</div>
+            {intents.length === 0 && <div className="muted small">Nothing telegraphed.</div>}
+            {intents.map(({ u, it }) => (
+              <button key={u.uid} className={`kline i-${it!.blocked ? "blocked" : it!.kind}`} onClick={() => tapUnit(u)}>
+                <Icon name={it!.blocked ? "plug" : it!.icon} size={12} />
+                <b>{SHORT[u.kind]}</b>
+                <span>
+                  {planText(state, u)}
+                  {it!.blocked && <em> · {it!.blocked.toLowerCase()}</em>}
+                </span>
               </button>
-              <button className="btn mini" onClick={() => setShiftCmd(null)}>Cancel</button>
-            </div>
-          )}
-          {commands.map((c) => (
-            <button key={c.cmd} className="btn mini" disabled={!c.enabled} onClick={() => runCmd(c)}>
-              {inspected.kind === "jubey" && (c.cmd === "shift-left" || c.cmd === "shift-right") ? `Preview ${c.label.toLowerCase()}` : c.label}
-              <small>{c.detail}</small>
-            </button>
-          ))}
-        </div>
-      )}
+            ))}
+          </div>
+        )}
+      </aside>
+      {sheet && <div className="sheet-float">{sheet}</div>}
 
-      {recap.length > 0 && !inspected && (
-        <div className="recap">
-          <div className="lane-label">LAST ROUND</div>
-          {recap.slice(0, 14).map((l, i) => (
-            <div key={i} style={{ animationDelay: `${i * 70}ms` }}>
-              {l}
-            </div>
-          ))}
+      <aside className={`feed ${feed ? "open" : ""}`}>
+        <div className="feed-head">
+          <span className="label">Combat log</span>
+          <button className="ib" onClick={() => setFeed(false)} aria-label="Close the log">
+            <Icon name="close" size={14} />
+          </button>
         </div>
-      )}
+        {recap.length > 0 && (
+          <div className="recap">
+            <div className="label">Last round</div>
+            {recap.slice(0, 14).map((l, i) => (
+              <div key={i} style={{ animationDelay: `${i * 60}ms` }}>
+                {l}
+              </div>
+            ))}
+          </div>
+        )}
+        <Log lines={state.log} />
+      </aside>
 
       <div className="dock">
         {sel && def && (
-          <div className="detail">
-            <b>{cardName(sel.id, sel.variant)}</b> <span className="cats">{def.cats.join(" · ")}</span>
-            <div>{cardText(sel.id, sel.variant)}{sel.rounds !== undefined ? ` (${sel.rounds} rounds left)` : ""}</div>
+          <div className="preview">
+            <CardView card={sel} big dim={!!no} why={no ? `Can't play: ${no}` : null} />
+            <div className="prompt">{prompt}</div>
+            <div className="pv-side">
+              {!no && targets === null && (
+                <button className="btn gold" onClick={() => play({})}>
+                  Play<span className="pv-name"> {cardName(sel.id, sel.variant)}</span>
+                </button>
+              )}
+              <button className="btn ghost mini" onClick={clear}>
+                Cancel
+              </button>
+            </div>
           </div>
         )}
         <div className="dockbar">
-          <span className="pips">
-            EN {state.energy}
-            {state.block > 0 ? ` · BLOCK ${state.block}` : ""}
-            {state.stripped > 0 ? ` · STRIPPED ${state.stripped}` : ""}
+          <span className={`orb ${state.energy === 0 ? "empty" : ""}`} title={`Energy ${state.energy} of ${state.energyCap + state.bonusEnergy}`}>
+            <b>{state.energy}</b>
+            <small>/{state.energyCap + state.bonusEnergy}</small>
+            <Icon name="energy" size={11} />
           </span>
-          <span className="aim">{prompt}</span>
-          <span className="piles">
-            deck {state.draw.length} · used {state.discard.length}
+          <span className="pile" title={`Draw pile: ${state.draw.length}`}>
+            <Icon name="deck" size={13} />
+            {state.draw.length}
           </span>
-        </div>
-        <div className="hand">
-          {state.hand.map((c) => (
-            <CardView key={c.uid} card={c} selected={c.uid === selUid} dim={!canPlay(state, c)} onClick={() => tapCard(c)} />
-          ))}
-          {state.hand.length === 0 && <div className="muted handempty">Hand empty.</div>}
-        </div>
-        <div className="endrow">
+          <span className="pile" title={`Used this fight: ${state.discard.length}`}>
+            <Icon name="discard" size={13} />
+            {state.discard.length}
+          </span>
+          {state.stripped > 0 && <span className="tag bad">STRIPPED {state.stripped}</span>}
+          <span className="aim">{sel ? "" : prompt}</span>
           {!state.scanned && (
-            <button className="btn ghost scan" disabled={state.energy < 1} onClick={() => dispatch({ type: "scan" })} title="One more Observation roll on every unidentified enemy modification. Once per fight.">
-              Scan for mods · 1E
+            <button className="btn ghost mini scan" disabled={state.energy < 1} onClick={() => dispatch({ type: "scan" })} title="One more Observation roll on every unidentified enemy modification. Once per fight.">
+              Scan · 1
+              <Icon name="energy" size={10} />
             </button>
           )}
           <button
-            className="btn ghost endturn"
+            className={`btn endturn ${noneLeft ? "ready" : ""}`}
             onClick={() => {
               clear();
               dispatch({ type: "endTurn" });
@@ -254,8 +335,64 @@ export function Battle({ state, dispatch }: { state: GameState; dispatch: Dispat
             End turn
           </button>
         </div>
+        <div className="hand" style={{ ["--n" as string]: String(Math.max(1, state.hand.length)) }}>
+          {state.hand.map((c) => (
+            <CardView key={c.uid} card={c} selected={c.uid === selUid} dim={!canPlay(state, c)} onClick={() => tapCard(c)} />
+          ))}
+          {state.hand.length === 0 && <div className="muted handempty">Hand empty. End the turn.</div>}
+        </div>
       </div>
     </section>
+  );
+}
+
+/** Newest log lines that are not chatter, for the one-line ticker. */
+function latestLines(log: string[], n: number): string[] {
+  const out: string[] = [];
+  for (const l of log) {
+    if (l.startsWith("— ")) {
+      if (out.length) break;
+      continue;
+    }
+    if (isFlavor(l)) continue;
+    out.push(l);
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
+/**
+ * v1.5: attack lines across the gap between the lanes, Into the Breach style: from each
+ * enemy to what its telegraphed shot will hit. Drawn in percentages so they stay straight
+ * at any width. The enemy you are looking at is drawn bright.
+ */
+function Threats({ state, focus }: { state: GameState; focus: string | null }) {
+  const lines: { key: string; x1: number; x2: number; kind: string; dim: boolean; dmg: number }[] = [];
+  const x = (slot: number) => ((slot + 0.5) / RULES.lanes) * 100;
+  for (const u of living(state, "enemy")) {
+    const it = intentOf(state, u);
+    if (!it || it.blocked) continue;
+    const from = it.walk ?? u.slot;
+    const dim = !!focus && focus !== u.uid;
+    if ((it.kind === "attack" || it.kind === "missile" || it.kind === "chase") && it.target && it.target.side === "friendly") lines.push({ key: u.uid, x1: x(from), x2: x(it.target.slot), kind: it.kind, dim, dmg: it.dmg });
+    if (it.kind === "shell" && it.col !== undefined) lines.push({ key: u.uid, x1: x(from), x2: x(it.col), kind: "shell", dim, dmg: it.dmg });
+  }
+  return (
+    <svg className="threats" aria-hidden="true">
+      {lines.map((l) =>
+        l.kind === "shell" ? (
+          <g key={l.key} className={`th-shell ${l.dim ? "dim" : ""}`}>
+            <line x1={`${l.x1}%`} y1="0" x2={`${l.x2}%`} y2="100%" />
+            <circle cx={`${l.x2}%`} cy="calc(100% - 4px)" r="4" />
+          </g>
+        ) : (
+          <g key={l.key} className={`th-${l.kind} ${l.dim ? "dim" : ""}`}>
+            <line x1={`${l.x1}%`} y1="0" x2={`${l.x2}%`} y2="100%" />
+            <circle cx={`${l.x2}%`} cy="100%" r="3.5" />
+          </g>
+        ),
+      )}
+    </svg>
   );
 }
 

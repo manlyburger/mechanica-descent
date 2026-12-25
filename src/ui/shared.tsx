@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { CARDS, cardName, cardText, type CardId, type UnitKind } from "../game/data";
 import { type Action } from "../game/engine";
-import { CardArt } from "./art";
+import { CAT_VAR, CardArt } from "./art";
+import { Icon } from "./Icons";
 
 export type Dispatch = (a: Action) => void;
 
@@ -15,29 +16,53 @@ export const SHORT: Record<UnitKind, string> = {
   bulkhead: "Bulkhead", beacon: "Beacon", shepherd: "Shepherd", walker: "Walker", jack: "Panic Jack", warframe: "Warframe",
   clampjaw: "Clampjaw", pod: "Pod", needleback: "Courier", latchback: "Brawler", widow: "Widow", kilnheart: "Breaker",
   bishop: "Bishop", capsule: "Capsule", relay: "Relay", prisoner: "Prisoner", frame: "Frame", pilot: "Pilot",
-  hunter: "Hunter", tracker: "Recon", predator: "Predator", nightmare: "Nightmare", deadframe: "Dead Frame", mimic: "Imitation", casket: "CASKET-13", scout: "Scout", gunner: "Gunner", shieldmech: "Shield", mortar: "Mortar",
+  hunter: "Hunter", tracker: "Recon", predator: "Predator", nightmare: "Nightmare", deadframe: "Dead Frame", mimic: "Imitation", casket: "CASKET-13", scout: "Scout", gunner: "Gunner", shieldmech: "Shield", mortar: "Mortar", mf01: "MF-01",
 };
 
-export function Chip({ k, v, hot }: { k: string; v: string; hot?: boolean }) {
+export function Chip({ k, v, hot, icon, title }: { k: string; v: string; hot?: boolean; icon?: string; title?: string }) {
   return (
-    <span className={`chip ${hot ? "hot" : ""}`}>
-      <em>{k}</em> {v}
+    <span className={`chip ${hot ? "hot" : ""}`} title={title ?? k}>
+      {icon ? <Icon name={icon} size={12} /> : <em>{k}</em>} <b>{v}</b>
     </span>
   );
 }
 
-export function CardView({ card, selected, dim, big, onClick, disabled }: { card: { id: CardId; variant?: string; rounds?: number }; selected?: boolean; dim?: boolean; big?: boolean; onClick?: () => void; disabled?: boolean }) {
+const RARITY_PIP: Record<string, string> = { common: "", uncommon: "◆", rare: "◆◆", special: "", starter: "" };
+
+/**
+ * v1.5: a card face. Cost gem, name, art window, type ribbon, rules text, and for the
+ * MT set the mech it comes from. Every card shows its text; small hand cards on a phone
+ * fold the text away (App.css) and the selected card is shown large above the hand.
+ */
+export function CardView({ card, selected, dim, big, onClick, disabled, why }: { card: { id: CardId; variant?: string; rounds?: number; dmg?: number; temp?: boolean }; selected?: boolean; dim?: boolean; big?: boolean; onClick?: () => void; disabled?: boolean; why?: string | null }) {
   const d = CARDS[card.id];
-  const cls = ["card", selected ? "sel" : "", dim ? "dim" : "", big ? "big" : "", d.cats.includes("Nightmare") ? "night" : "", d.deploys ? "machine" : "", d.exhaust || card.rounds !== undefined ? "ammo" : ""].join(" ");
+  const cat = d.cats[0];
+  const cls = ["card", `r-${d.rarity}`, selected ? "sel" : "", dim ? "dim" : "", big ? "big" : "", d.cats.includes("Nightmare") ? "night" : "", d.deploys ? "machine" : "", d.exhaust || card.rounds !== undefined ? "ammo" : "", d.set === "MT" ? "set-mt" : "", card.temp ? "temp" : ""].join(" ");
+  const extra = card.dmg !== undefined ? ` (${card.dmg} damage)` : card.rounds !== undefined ? ` (${card.rounds} rounds left)` : "";
   return (
-    <button className={cls} onClick={onClick} disabled={disabled}>
-      <CardArt id={card.id} />
-      <span className="costs">
-        {!d.unplayable && <span className="cost">{d.cost}</span>}
-        {d.scrap ? <span className="scrapcost">{d.scrap}S</span> : null}
+    <button className={cls} onClick={onClick} disabled={disabled} style={{ ["--tone" as string]: `var(${CAT_VAR[cat]})` }} aria-label={`${cardName(card.id, card.variant)}, ${d.unplayable ? "unplayable" : `${d.cost} Energy`}${d.scrap ? `, ${d.scrap} Scrap` : ""}. ${cardText(card.id, card.variant)}${extra}`}>
+      <span className="chead">
+        {!d.unplayable ? <span className="cost">{d.cost}</span> : <span className="cost none">–</span>}
+        <span className="cname">{cardName(card.id, card.variant)}</span>
+        {d.scrap ? (
+          <span className="scrapcost" title={`${d.scrap} Scrap`}>
+            <Icon name="scrap" size={10} />
+            {d.scrap}
+          </span>
+        ) : null}
       </span>
-      <span className="cname">{cardName(card.id, card.variant)}</span>
-      <span className="ctext">{big ? cardText(card.id, card.variant) : d.cats[0]}</span>
+      <CardArt id={card.id} />
+      <span className="ctype">
+        <span>{d.cats.slice(0, 2).join(" · ")}</span>
+        {d.set === "MT" && <span className="cset">MT</span>}
+        {RARITY_PIP[d.rarity] && <span className="crar">{RARITY_PIP[d.rarity]}</span>}
+      </span>
+      <span className="ctext">
+        {cardText(card.id, card.variant)}
+        {extra && <b>{extra}</b>}
+      </span>
+      {d.frame && <span className="csrc">{d.frame}</span>}
+      {why && <span className="cwhy">{why}</span>}
     </button>
   );
 }

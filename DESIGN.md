@@ -1,4 +1,4 @@
-# Mechanica Descent — build notes (v1.4)
+# Mechanica Descent — build notes (v1.5)
 
 Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs mark TUNE LATER is a field in `RULES`.
 
@@ -25,7 +25,7 @@ Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs 
 | `src/game/nightmare.ts` | Nightmare Rooms: Threat bands, severity, the six rooms, outcome odds, persistent consequences, the Dead Frame, CASKET-13, ASHMOUTH, transmissions |
 | `src/game/parts.ts` | Part damage on enemy machines, cover, range across the lane, shifting along your own line |
 | `src/game/restraint.ts` | Restraint items as capture tools: odds, binding, bound captives |
-| `src/App.tsx` | App shell: save/load, header, which screen is showing |
+| `src/App.tsx` | App shell: save/load, the HUD, which screen is showing |
 | `src/ui/` | One file per screen: `Battle`, `Token` (unit tiles and status), `Route`, `EventPanel`, `Between` (salvage, reward, Decon, Tech Stop, end), `Start`, `Help`, `Crew`, and `shared` (cards, chips, the log) |
 | `src/game/stalkers.ts` | Threat stalkers: creation, level, movement, interception, elimination, orange route snippets |
 | `src/game/levels.ts` | v1.0 dungeon levels: the four levels, their hazards, guardians and the route strip |
@@ -36,7 +36,161 @@ Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs 
 | `src/game/record.ts`, `src/game/record-text.ts` | v1.4 service record: what carries between runs, the starting packages it opens, and the guardians' memory lines |
 | `src/game/savecode.ts` | v1.4 run codes: a run, a seed or the record packed into text and back |
 | `src/ui/Record.tsx`, `src/ui/Codes.tsx` | v1.4 the record on the title, loadout and end screens; the codes panel |
-| `src/game/tests/` | 485 tests: the briefs' scenarios, invariants under random play, save/reload |
+| `src/game/mt.ts` | v1.5 the Mechanica Tactical card set: its targeting, its hooks into damage, aim, armor, cover and the enemy turn, and how each card plays |
+| `src/ui/theme.css` | v1.5 design tokens (colours, fonts, sizes, skew) and the two themes, Descent and Seabase |
+| `src/ui/prefs.ts` | v1.5 screen settings (theme, text size, attack lines, motion) and the build number shown in Settings |
+| `src/ui/Hud.tsx` | v1.5 the top bar (brand, room and level, gauges, panel buttons) and the Settings panel |
+| `src/ui/Icons.tsx` | v1.5 the line icon set |
+| `src/ui/legacy.css` | v1.5 styles for the screens the overhaul did not redraw (crew, codes, workshop, record, help), pointed at the new tokens |
+| `src/game/tests/` | 510 tests: the briefs' scenarios, invariants under random play, save/reload |
+
+## What v1.5 adds
+
+Prompt 20, in two parts: an overhaul of the interface, and a card set drawn from Mechanica Tactical's mechs and their weapons.
+
+### The interface
+
+What came from where:
+
+- **Slay the Spire:** a badge over each enemy with what it will do and how much, an energy orb beside the hand, and a lifted card shown large before you commit.
+- **Into the Breach:** a line from each enemy to what it will hit, and a red number on each of your tiles for the damage aimed at it (it pulses when that would kill).
+- **Hearthstone and Marvel Snap:** tap a card to lift it, tap again or press Play. A big hand overlaps like a held fan instead of running off the screen.
+- **Inscryption and Cobalt Core:** the two lines face each other as columns.
+- **Mechanica Tactical's HUD:** ink plates with thin line borders, skewed buttons, bars and pips, Michroma for labels, Chakra Petch for text, Kanit italic for headings, hazard yellow for the one big action (End Turn). The Seabase theme is MT's palette.
+
+By screen size:
+
+- **Phone:** the board fills the height between the top bar and the dock. A three-line log ticker sits under it; tap it for the whole log. The dock holds the orb, the draw and used piles, Scan, End Turn and the hand. A lifted card opens a strip over the hand with its full rules and Play or Cancel; the ticker steps aside while you aim.
+- **Tablet:** three columns, with the log on the left, the board in the middle, and on the right what each enemy intends (or the sheet of the unit you tapped). The hand runs along the bottom with each card's text showing. A lifted card opens over the log column, so the board keeps its size.
+- **Phone on its side:** the board on the left and the dock on the right, with the hand as a three-column grid.
+- End Turn pulses when nothing left in the hand can be played. On a tablet with a mouse, cards rise on hover.
+- **Every card** has the same layout: cost, name, Scrap cost, art, a type line (category, an MT badge, rarity pips), rules, and for MT cards the mech it comes from.
+- **The other screens** (route, rewards, Tech Stop, events, salvage, recovery, Decon, the end, the title) share the same panels and buttons. On a tablet the route's halls are side by side, as doors.
+- **Placeholder art:** MT cards get blueprint art (a grid, a glyph for the card and the source mech's name). Your own units get line silhouettes, and the title gets a drawing of the shaft closing on the gold light. Anthony's art still drops in through `src/art/cards` and `src/art/units`.
+- **Fonts** are now bundled with the build (about 90 KB), so the page no longer calls Google Fonts.
+
+### Customizing it
+
+- **Settings** (the gear, top right) holds four choices:
+  - the theme: Descent (soot, ivory and Decon gold) or Seabase (MT's ink and cyan);
+  - text size;
+  - attack lines on or off;
+  - motion on or off.
+
+  They are kept in this browser (`mechanica-descent-ui`) and change nothing in a run, a save or a run code.
+- **Every colour, font and size** is a token in `src/ui/theme.css`:
+  - card colours by category, `--c-attack` to `--c-mt`;
+  - `--tile-h` for unit tiles;
+  - `--skew` for the slant on buttons;
+  - fonts `--f-display`, `--f-label` and `--f-body`.
+- **A new theme** is one more `[data-theme="…"]` block in that file and one line in `THEMES` in `prefs.ts`.
+
+### The MT card set
+
+There are 21 cards: 18 can be offered as rewards and 3 are made during play by other cards. Each one takes a mech's weapon or trick and builds the card around the moment it makes on the table, not around its numbers in MT. The mechs and weapons are MT's. **The card names, their text and every number are placeholders.**
+
+| Card | Cost | Rarity | From | What it does |
+| --- | --- | --- | --- | --- |
+| Heavy Calibre Cannon | 2 | common | MF-01 | 5, ignores 1 armor. A hit of 4 or more blows its weapon off: no shot this turn |
+| Single-Shot Rocket | 1 | uncommon | MF-01 | 7, and 3 to each neighbour; 2 to Jubey if within a column. Then the tube is empty |
+| *Empty Rocket Tube* | 1 | made | MF-01 | Reload: the rocket goes on top of the draw pile. Reloaded free between rooms |
+| Electro Grip | 1 | common | MF-01 | Reach 1 column. 2 damage, and the machine can neither walk nor shoot anything but Jubey. Adds Full Discharge |
+| *Full Discharge* | 0 | made | MF-01 | 4 and stun to the gripped machine; 1 less Energy next turn |
+| Barrel Fill | 1 | common | MF-01 foam pod | Its next shot bursts inside it: twice the shot to itself, and the weapon is wrecked |
+| Disabler Grenades | 1 | common | MF-01 side launchers | 3 at random enemies: 1 damage and a part each; a legs hit pins it |
+| Three-Round Burst | 1 | common | MF-20 Heavy | 3, 2, 1, each less sure to land; when it drops, the rest go to the next enemy |
+| Foam Plume | 2 | uncommon | MF-20 Heavy | Foam it and, 60% each, its neighbours; 25% of the time one is stunned too |
+| Full Rack | 3 | rare | Blue Army launcher | 2 HE missiles (armor per missile), then 3 sub-missiles that burn, stun, blind or foam |
+| Nail Feet | 1 | uncommon | Blue Army launcher | Jubey embeds: +2 armor and attacks +1 until your next turn; no shifting |
+| Disarm | 1 | uncommon | D-05 Dextrus | Reach 1 column. No shot this turn, weapon damaged, and you hold its gun |
+| *Borrowed Gun* | 0 | made | D-05 Dextrus | One shot at its owner's damage +1, then you drop it |
+| Chainsaw Pod | 1 | common | A-01 Ares | Reach 1 column. 2, +2 for each Chainsaw already run this fight; the third tears a part off |
+| Cover Step | 1 | common | Banneret | Block 3, and shots at an ally beside Jubey hit the plate instead |
+| Double Commit | 0 | uncommon | Redline Banneret | Your next Attack hits twice as hard; Jubey takes +1 from every hit until your next turn |
+| Speed Blitz | 1 | common | LF-02 Jackrabbit | 2 free shifts, and shots at Jubey land a third less often; draw 1 |
+| Triangulate | 1 | uncommon | LF-07 Parallax | Through your next turn, your cards deal +1 to it and its cover stops nothing; draw 1 |
+| High Watch | 1 | uncommon | Stayfast | Watch a column: the first enemy to act there or walk into it takes 5 first |
+| Wall Magnet | 1 | uncommon | MT mech item | The nearest enemy machine is dragged into the column and pinned 2 turns: under a press, into a watch |
+| MF-01 on Contract | 1 + 3 Scrap | rare | MF-01 | A machine ally, 6 HP and 1 armor, with a contract pilot. It fires its rocket (5, 2 splash) first, then the cannon (3) each turn |
+
+Every number is a TENTATIVE field in `RULES` whose name starts with `mt`. **`RULES.mtWeight`** sets how often the set turns up: at 1 an MT card is as likely as any other card of its rarity; at 0 the set is never offered and rewards, lockers and events use the old pool. The log lines these cards write (in `mt.ts`) are placeholders too.
+
+What the rules needed. Every new field is optional, so the save key stays `mechanica-descent-v11` and v1.4 saves and run codes load unchanged:
+
+- **New optional fields:**
+  - on units: `grip`, `plugged`, `noShot`, `pinned`, `marked` and `rocketFired`;
+  - on a copy of a card: `dmg` (the Borrowed Gun's damage);
+  - on the run: `mt` (this fight's MT effects) and `cardInPlay`.
+- **Hooks in `mt.ts`,** where existing rules call them:
+  - damage passes through `mtAmount`;
+  - armor takes a `pierce`, plus `mtArmor`;
+  - a triangulated target gets no cover;
+  - enemy aim passes through `mtEvade`, and redirection through `mtCover`;
+  - in the enemy turn: `mtWatch` before and after a walk, `mtBeforeShot` for a missing weapon or a plugged barrel, then the grip's target and pins.
+- **Cards made in play** are temporary. Full Discharge and Borrowed Gun are gone at the end of the turn, and the rocket and its empty tube swap as copies, so the deck itself never changes.
+
+### Readings I had to choose
+
+- **"Not straight conversions":** MT's damage and range numbers were not used. Each card is built from what the weapon does in an MT fight worth replaying: the rocket's one big shot, the grip pinning a mech in place, the foam that stops a barrel, the saw that gets worse each pass.
+- **Reach 1 column** (Grip, Disarm, Chainsaw): the enemy must be in Jubey's column or one beside it.
+- **The rocket** is one shot per fight unless you spend a play reloading. Between rooms it reloads for free.
+- **Wall Magnet** pulls machines only, not pilots, bodies or capsules.
+- **MF-01 on Contract** has a pilot, not an onboard AI. This keeps to MT's rule that an onboard AI cannot normally wake a wreck.
+- **No separate MT reward:** the set comes into the normal reward pool at the normal rarity rates.
+
+### Open questions
+
+- Is an MF-01 for hire part of Descent's world, or is the set a crossover from outside it? The canon is not settled, so the contract MF-01 is a placeholder.
+- Should the set be something you unlock, such as a starting package or a reward source, instead of being mixed into every reward?
+- Does Nail Feet's "no shifting" match what the Blue Army launcher's nail feet do in MT?
+- Should Seabase be the default theme, or stay an option?
+- The MT cards need art: the blueprint pictures stand in until Anthony draws them.
+
+### Balance
+
+`npm run sim` (2,000 runs a line), share of runs that reach the first Decon:
+
+| Bot | v1.4 (main) | v1.5 |
+| --- | --- | --- |
+| Passive (Lootbox, no machines, no salvage) | 44.3% | 49.1% |
+| Careful + Shabby Lootbox | 62.0% | 64.0% |
+| Careful + AM Mine | 65.7% | 68.7% |
+| Careful + Lil Robobuddy | 68.5% | 70.9% |
+| Careful + Salvor's Satchel | 70.8% | 71.2% |
+| Careful + Warden's Kit | 56.6% | 58.1% |
+| Careful + Veteran's Rig | 66.9% | 69.3% |
+| Careful, no machine cards | 63.5% | 67.0% |
+| Greedy (red halls, strips everything) | 64.5% | 68.2% |
+
+Clean after two legs rose from 29.2% to 29.9%, and after three legs from 15.6% to 18.3%. So the set makes runs about 3 points easier. I did not measure which cards do it. If that is too generous, lower `mtWeight` or raise the cards' costs. With `mtWeight` at 0, the same 2,000 seeds give main's numbers exactly, line for line. So the rules hooks change nothing until an MT card is in the deck.
+
+### Checked
+
+- **Tests:** 510 pass (25 new in `v15mt.test.ts`). They cover:
+  - each card's effect;
+  - the rocket and tube round trip, with the deck left intact;
+  - grip and discharge;
+  - a plugged barrel bursting;
+  - disarm stopping melee units as well;
+  - watch and magnet;
+  - the contract MF-01 acting;
+  - the whole set played by the bot against a live lane;
+  - old saves loading;
+  - `mtWeight` 0 offering no MT card anywhere (rewards, the guardian's locker, events).
+- **`npm run build`** passes.
+- **Looked at in headless Chrome** at phone 390×844, tablet 1180×820 and phone on its side 844×390, in both themes. Screens: the battle (idle, card lifted, MT effects on enemies), rewards, route, Tech Stop, title, loadout, events, salvage, recovery, Decon, the end and Settings. Fixed on the way:
+  - a wrapped room chip and gauges running off the phone;
+  - truncated intent text;
+  - empty space inside tiles and above the dock;
+  - the lifted card squeezing the board on a tablet;
+  - see-through dimmed cards in an overlapping hand;
+  - chassis names cut off in the MT art;
+  - a CLOSING tag covering the HP line;
+  - the Tech Stop's gear crate stretching a button.
+- **Not tested:**
+  - a real iPad or phone, so nothing is known about frame rate, touch feel, or Safari's handling of the overlapping hand;
+  - screen readers;
+  - older browsers, where colours use `color-mix()` (Safari 16.2+ and Chrome 111+) and heights use `dvh`. On browsers without them some tints will be missing.
 
 ## What v1.4 adds
 
@@ -982,3 +1136,9 @@ Read as: build the attached brief as v1.3, on top of v1.2 (still an open pull re
 > Do 2 and 3
 
 Read as: for Descent, item 2: carry Deep Blue Sea's service record (Record96) and save codes (SaveCode) into Descent as v1.4, on a new branch on top of v1.3, shaped to Descent's own content and look. Item 3 is a Twin Drakes build, done there.
+
+**Prompt 20 (2026-12-25)**
+
+> Do an overhaul of the UI, look at other game builds for inspiration and also consider popular card video games. It can be customized afterward. You can leave out card art but make simple placeholders if needed / Create a set of cards based on MT mechs, and their weapons. Don't use the weapons as straight conversions, instead focus on their more dramatic game opportunities.
+
+Read as: v1.5 on a new branch from main (v1.4). Part one is the interface overhaul, with settings and tokens so it can be changed afterward. Part two is a card set from Mechanica Tactical's mechs and weapons, built on what those weapons do dramatically rather than on their numbers.

@@ -108,14 +108,15 @@ How it is kept:
 - **"A later special ability can allow you to go back to them":** the ability is not built. The map keeps what it would need.
 - **The Tech Stop** after each room is a small landing, not a choice.
 
+### Answered (Prompt 23)
+
+- **The ability to go back** comes from advanced cards and items, each giving 1, 2 or more visits to a missed room. Not built yet.
+- **A passed-by hall's card** may keep saying what waited behind it, for now.
+- **A Wrong Hallway's rooms** get their own branch on the map. Not built yet.
+
 ### Open questions
 
-- **The ability to go back:**
-  - What is it? A card, a pilot's skill, RA-RE, or a Decon Bay service?
-  - What does it cost?
-  - Does going back count as a new room deeper, or happen outside the count?
-- Should a passed-by hall's card say what waited behind it, as it does now, or keep that hidden until the ability?
-- Should a Wrong Hallway's rooms get their own branch on the map?
+- Does a visit to a missed room count as a room deeper, or happen outside the count?
 
 ### Checked
 
@@ -1467,3 +1468,13 @@ Read as: "Yes" updates the playable page to v1.5 (done). The rest is v1.6 on a n
 > Create a stacked dungeon-style isometric map system, and fill it out with rooms chosen and unchosen as they're decided (unchosen darkened and faded, a later special ability can allow you to go back to them)
 
 Read as: the four lines answer v1.6's questions in order (RA-RE's machine and the Nightmare-card rule; whether RA-RE is a dragon; the giants' names and models; whether tokens carry between runs). "Update the page" puts v1.6 on the playable page. The map is v1.7.
+
+**Prompt 23 (2026-12-25)**, in reply to v1.7's open questions.
+
+> 1. Advanced cards and items can give it, with 1, 2 or more opportunities to visit a missed room.
+> 2. Ok for now
+> 3. Yes
+>
+> Content addition options
+
+Read as: the three lines answer v1.7's questions in order (the go-back ability; whether a passed-by hall's card shows its pack; a Wrong Hallway branch on the map). "Content addition options" asks for a list of content to add, to pick from.

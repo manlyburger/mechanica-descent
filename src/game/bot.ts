@@ -1,6 +1,7 @@
 // A heuristic player for the balance sim, and a random player for the fuzz test.
 // The heuristic bot is a decent-but-not-clever pilot: its results are a floor.
 
+import { missedHalls, returnsLeft } from "./content18";
 import type { LoadoutPick, ServiceRecord } from "./record";
 import * as WS from "./workshop";
 import { CARDS, ENERGY_UP, HP_UP, RULES, hasTag, type CardId } from "./data";
@@ -249,6 +250,8 @@ function combatMove(s: GameState, style: BotStyle): Action {
       case "MT_TUBE": if (s.energy >= 2) consider(a, 30); break;
       case "MT_WING": consider(a, s.turn <= 2 ? 80 : 25); break;
       case "HALLWAY": if (style.bold && j.hp >= 4) consider(a, 9); break;
+      case "RETRACE": consider(a, 5); break; // v1.8
+      case "OLDROUTE": consider(a, 4); break;
       default: void def; break;
     }
   }
@@ -263,8 +266,13 @@ export function botMove(s: GameState, style: BotStyle): Action {
       return { type: "start" };
     case "loadout":
       return { type: "loadout", pick: style.loadout };
-    case "route":
+    case "route": {
+      // v1.8: with a Return in hand and Jubey in shape, go back for the latest hall passed by
+      const jj = s.units.find((u) => u.kind === "jubey");
+      const missed = returnsLeft(s) > 0 ? missedHalls(s) : [];
+      if (missed.length && jj && jj.hp >= jj.maxHp * 0.6) return { type: "revisit", room: missed[missed.length - 1].room };
       return { type: "pickPath", risky: style.risky };
+    }
     case "event": {
       const view = eventView(s)!;
       if (s.event!.id === "nightmare") {

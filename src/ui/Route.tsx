@@ -1,4 +1,7 @@
 import { RULES, depthFor, label, type UnitKind } from "../game/data";
+import { HAZARD_ICON, HAZARD_NAME, HAZARD_TEXT, missedHalls, returnsLeft } from "../game/content18";
+import { mapRoomAt, packText } from "../game/map";
+import type { HallHazard } from "../game/state";
 import {
   leg,
   riskyOdds,
@@ -11,6 +14,7 @@ import { pct, type Dispatch } from "./shared";
 import { levelStrip } from "../game/levels";
 import { useEffect, useRef, useState } from "react";
 import { DungeonMap } from "./DungeonMap";
+import { sfx } from "./sound";
 import { Icon } from "./Icons";
 
 export function Route({ state, dispatch, calm, onMap }: { state: GameState; dispatch: Dispatch; calm?: boolean; onMap?: () => void }) {
@@ -26,6 +30,7 @@ export function Route({ state, dispatch, calm, onMap }: { state: GameState; disp
       return;
     }
     setChoosing(risky);
+    sfx("choose");
     timer.current = window.setTimeout(() => dispatch({ type: "pickPath", risky }), 480);
   };
   const d = depthFor(state.room);
@@ -95,6 +100,7 @@ export function Route({ state, dispatch, calm, onMap }: { state: GameState; disp
         <button className={`btn${choosing === false ? " picked" : ""}`} disabled={choosing !== null} onClick={() => choose(false)}>
           Normal hall
           <small>Standard pack. No extra pay.</small>
+          <HazardLine h={state.halls?.normal} />
         </button>
         <button className={`btn danger${choosing === true ? " picked" : ""}`} disabled={choosing !== null} onClick={() => choose(true)}>
           Risky red hall
@@ -107,8 +113,54 @@ export function Route({ state, dispatch, calm, onMap }: { state: GameState; disp
                 return ` · Nightmare Room ${pct(RULES.nmChance)}: tier ${NM.TIER_NAMES[sp.total].split(" ")[0]}, +${sp.total} Madness to enter (Threat ${state.threat}: ${NM.BAND_NAMES[NM.threatBand(state.threat)]}${state.nm.streak >= 1 ? "; another red hall in a row adds a tier" : ""})`;
               })()}
           </small>
+          <HazardLine h={state.halls?.red} />
         </button>
       </div>
+      <GoBack state={state} dispatch={dispatch} busy={choosing !== null} />
     </section>
+  );
+}
+
+/** v1.8: a hazard waiting in a hall, said on its button before you choose. */
+function HazardLine({ h }: { h?: HallHazard }) {
+  if (!h) return null;
+  return (
+    <span className={`hzline${h === "cache" ? " good" : ""}`}>
+      <Icon name={HAZARD_ICON[h]} size={12} />
+      <b>{HAZARD_NAME[h]}.</b> {HAZARD_TEXT[h]}
+    </span>
+  );
+}
+
+/** v1.8: with a Return, go back through a hall you passed by. The room's own two halls wait. */
+function GoBack({ state, dispatch, busy }: { state: GameState; dispatch: Dispatch; busy: boolean }) {
+  const n = returnsLeft(state);
+  const missed = n > 0 ? missedHalls(state) : [];
+  if (!missed.length) return null;
+  return (
+    <div className="goback">
+      <div className="label">
+        <Icon name="back" size={12} /> Go back · {n} Return{n > 1 ? "s" : ""}
+      </div>
+      <div className="gobacks">
+        {missed
+          .slice()
+          .reverse()
+          .map((m) => {
+            const r = mapRoomAt(state, m.room)!;
+            const hz = r.hz?.[m.risky ? "red" : "normal"];
+            return (
+              <button key={m.room} className={`btn small${m.risky ? " danger" : ""}`} disabled={busy} onClick={() => dispatch({ type: "revisit", room: m.room })}>
+                Room {m.room}: the {m.risky ? "red" : "normal"} hall
+                <small>
+                  {packText(r.pack ?? [])}
+                  {m.risky ? ", and a red hall's extra mech" : ""}
+                  {hz ? ` · ${HAZARD_NAME[hz]}` : ""}. Then back here.
+                </small>
+              </button>
+            );
+          })}
+      </div>
+    </div>
   );
 }

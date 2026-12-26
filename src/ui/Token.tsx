@@ -1,4 +1,5 @@
 import { RULES } from "../game/data";
+import { CHAMP_NAME, CHAMP_TEXT } from "../game/content18";
 import { GEAR, PROX_NAMES, captiveOf, integrityBand, whyNotRestrainable, P, PT, gearLine, type GameState, type Unit } from "../game/engine";
 import { SHORT } from "./shared";
 import { UnitArt } from "./art";
@@ -43,9 +44,10 @@ export function statusLines(state: GameState, u: Unit): string[] {
   }
   if (u.side === "enemy") {
     if (u.elite) s.push(`GUARDIAN ${u.elite}`);
+    if (u.champ) s.push(`ELITE ${CHAMP_NAME[u.champ].toUpperCase()}: ${CHAMP_TEXT[u.champ]}`); // v1.8
     if (u.scramFuse !== undefined) s.push(`SCRAM ${u.scramFuse}: blows for ${RULES.scramBlast} unless defused`);
     if (u.cap) s.push(`${u.cap.state === "secured" ? "SECURED" : "BEING SECURED"} · restraint ${integrityBand(u.cap.integrity)}${u.cap.bands ? ` · ${u.cap.bands} band${u.cap.bands > 1 ? "s" : ""}` : ""}`);
-    s.push(planText(state, u));
+    s.push(state.hallHazard === "dark" ? "Blackout: you cannot see what it plans." : planText(state, u));
     if (u.prox !== undefined) s.push(PROX_NAMES[u.prox]);
     if (u.pilot) s.push(u.kind === "capsule" ? "pilot inside" : "pilot aboard");
     else if (["needleback", "latchback", "widow", "kilnheart", "bishop"].includes(u.kind)) s.push("no pilot");
@@ -162,6 +164,7 @@ const GIANT_ICON: Record<string, string> = {
 export function intentOf(state: GameState, u: Unit): Intent | null {
   const p = u.plan;
   if (!p || u.side !== "enemy" || u.hp <= 0) return null;
+  if (state.hallHazard === "dark") return null; // v1.8: Blackout hides every plan
   // v1.6: a wreck giant shows one badge, on its body: the move, and how hard the worst of it lands.
   if (u.giant) {
     const g = giantOf(state);
@@ -191,7 +194,7 @@ export function intentOf(state: GameState, u: Unit): Intent | null {
 }
 /** Damage telegraphed at each friendly unit (if every shot lands): Into the Breach-style warning on the tile. */
 export function incomingAt(state: GameState, u: Unit): number {
-  if (u.side !== "friendly") return 0;
+  if (u.side !== "friendly" || state.hallHazard === "dark") return 0; // v1.8: nothing to see in a Blackout
   let n = 0;
   for (const e of state.units) {
     if (e.side !== "enemy" || e.hp <= 0) continue;
@@ -247,7 +250,7 @@ export function Token({ unit, state, target, open, onClick }: { unit: Unit; stat
   const gm = self ? giantMarks(state).filter((m) => m.cols.includes(unit.slot)) : [];
   // v1.6: the Batterer's power core lies open under this column of your line
   const coreHere = self && state.giant?.kind === "batterer" && state.giant.core === "open" && state.giant.coreCol === unit.slot && !!giantOf(state);
-  const cls = ["token", unit.kind, gm.length ? "gmark" : "", coreHere ? "coreopen" : "", unit.giant ? `gpart p-${unit.gpart}${gstate?.hot ? " weak" : ""}` : "", self ? "self" : "foe", unit.elite ? "elite" : "", state.lvl.press?.col === unit.slot ? (state.lvl.press.at === state.turn ? "press due" : "press") : "", unit.crazy ? "crazy" : "", target ? "target" : "", open ? "open" : "", alert ? "missile" : "", unit.foam || (unit.sealed ?? 0) > 0 ? "muted-unit" : "", unit.elevated ? "elevated" : "", unit.prox ? `prox-${unit.prox}` : "", unit.cap ? "restrained" : "", unit.flying ? "flying" : "", unit.stalkerId ? "stalker" : ""].join(" ");
+  const cls = ["token", unit.kind, gm.length ? "gmark" : "", coreHere ? "coreopen" : "", unit.giant ? `gpart p-${unit.gpart}${gstate?.hot ? " weak" : ""}` : "", self ? "self" : "foe", unit.elite ? "elite" : "", unit.champ ? `champ c-${unit.champ}` : "", state.lvl.press?.col === unit.slot ? (state.lvl.press.at === state.turn ? "press due" : "press") : "", unit.crazy ? "crazy" : "", target ? "target" : "", open ? "open" : "", alert ? "missile" : "", unit.foam || (unit.sealed ?? 0) > 0 ? "muted-unit" : "", unit.elevated ? "elevated" : "", unit.prox ? `prox-${unit.prox}` : "", unit.cap ? "restrained" : "", unit.flying ? "flying" : "", unit.stalkerId ? "stalker" : ""].join(" ");
   const hpPct = Math.max(0, Math.min(100, (unit.hp / Math.max(1, unit.maxHp)) * 100));
   const armor = Math.max(0, unit.armor + giantArmorMod(state, unit)); // v1.6: a giant's open hull or hanging jaw
   const name = unit.elite ? unit.elite : (unit.kind === "frame" || unit.kind === "pilot" || (unit.kind === "capsule" && unit.role === "runner")) && unit.pilot ? P.rec(state, unit.pilot)?.name ?? SHORT[unit.kind] : SHORT[unit.kind];
@@ -270,6 +273,7 @@ export function Token({ unit, state, target, open, onClick }: { unit: Unit; stat
       )}
       {unit.giant ? <span className="uart gspace" aria-hidden="true" /> : <UnitArt kind={unit.kind} enemy={!self} />}
       {gstate && <span className={`gtag ${gstate.hot ? "hot" : ""}`}>{gstate.text}</span>}
+      {unit.champ && <span className="champtag" title={`Elite: ${CHAMP_TEXT[unit.champ]}`}>{CHAMP_NAME[unit.champ].toUpperCase()}</span>}
       {coreHere && <span className="gcoretag">CORE</span>}
       {gm.length > 0 && <span className="gmarktag">{gm.map((m) => `${m.label} ${m.dmg}`).join(" + ")}</span>}
       {press && <div className={`presstag${press.due ? " due" : ""}`}>{press.text}</div>}

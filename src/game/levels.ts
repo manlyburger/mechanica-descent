@@ -267,7 +267,7 @@ export function levelTurnEnd(state: GameState) {
 /** Enemy direct fire loses a step of aim from this many columns across. */
 export function longRangeFor(state: GameState | undefined): number {
   if (!state) return RULES.longRange;
-  return levelFor(state.room).hazard === "fog" ? RULES.fogRange : RULES.longRange;
+  return levelFor(state.room).hazard === "fog" || state.hallHazard === "fog" ? RULES.fogRange : RULES.longRange; // v1.8: a hall can carry the fog
 }
 
 /** After a guardian-room fight: was the guardian dealt with? Pays out once. */

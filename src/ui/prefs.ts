@@ -13,9 +13,12 @@ export interface Prefs {
   text: 0.92 | 1 | 1.12; // text scale
   lines: boolean; // attack lines across the lanes
   calm: boolean; // no animation
+  sound: boolean; // v1.8: sound effects
+  volume: number; // v1.8: 0 to 1
+  hum: boolean; // v1.8: the low hum under the descent
 }
 const KEY = "mechanica-descent-ui";
-const DEFAULTS: Prefs = { theme: "descent", text: 1, lines: true, calm: false };
+const DEFAULTS: Prefs = { theme: "descent", text: 1, lines: true, calm: false, sound: true, volume: 0.7, hum: true };
 
 export function readPrefs(): Prefs {
   try {
@@ -24,6 +27,7 @@ export function readPrefs(): Prefs {
       const p = { ...DEFAULTS, ...raw } as Prefs;
       if (!THEMES.some((t) => t.id === p.theme)) p.theme = DEFAULTS.theme;
       if (![0.92, 1, 1.12].includes(p.text)) p.text = 1;
+      if (typeof p.volume !== "number" || !(p.volume >= 0 && p.volume <= 1)) p.volume = DEFAULTS.volume;
       return p;
     }
   } catch {
@@ -47,4 +51,4 @@ export function usePrefs(): [Prefs, (p: Partial<Prefs>) => void] {
 }
 
 /** The build shown in Settings. Bump with package.json and the page title. */
-export const BUILD = "v1.7";
+export const BUILD = "v1.8";

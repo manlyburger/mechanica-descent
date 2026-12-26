@@ -50,6 +50,10 @@ const P: Record<string, string> = {
   press: "M4 4h16v4H4zM12 8v6M7 14h10l-1 3H8zM3 21h18",
   map: "M3 6l6-3l6 3l6-3v15l-6 3l-6-3l-6 3zM9 3v15M15 6v15", // v1.7
   diamond: "M12 3l8 9l-8 9l-8-9z", // v1.7: a guardian on the map
+  fog: "M3 8h13M6 12h15M3 16h11M9 20h9", // v1.8: hall hazards and going back
+  dark: "M20 14.5A8.5 8.5 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z",
+  cache: "M3 8l9-4l9 4v9l-9 4l-9-4zM3 8l9 4l9-4M12 12v9",
+  back: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
 };
 /** v1.7: the raw paths, for drawing these icons inside a larger SVG (the dungeon map). */
 export const ICON_PATHS = P;

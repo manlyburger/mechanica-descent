@@ -1,6 +1,7 @@
 // Shared rules machinery: RNG, piles, damage, destruction, wreckage, repairs,
 // reactions, and the autonomous behavior of allied machines and enemies.
 
+import { champKilled } from "./content18";
 import {
   BUILDER_MOODS,
   CARDS,
@@ -445,6 +446,7 @@ function killEnemy(state: GameState, u: Unit) {
   onStalkerKilled(state, u);
   nmOnKilled(state, u);
   giantOnKilled(state, u);
+  champKilled(state, u); // v1.8: an elite pays, and a Volatile one takes something with it
   state.lastKilled = u.kind === "patient" ? state.lastKilled : u.kind;
   if (u.kind === "infested") {
     log(state, "Infested wreck gives nothing.");

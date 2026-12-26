@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { HAZARD_ICON, HAZARD_NAME, HAZARD_TEXT } from "../game/content18";
 import { CARDS, RULES, VARIANTS, cardName, label } from "../game/data";
 import {
   canPlay,
@@ -231,6 +232,12 @@ export function Battle({ state, dispatch }: { state: GameState; dispatch: Dispat
           </span>
           {state.queue.length > 0 && <span className="tag warn">{state.queue.length} inbound</span>}
           {state.extension && <span className="tag bad">WRONG HALLWAY</span>}
+          {state.hallHazard && (
+            <span className={`tag ${state.hallHazard === "cache" ? "good" : "warn"} hzchip`} title={HAZARD_TEXT[state.hallHazard]}>
+              <Icon name={HAZARD_ICON[state.hallHazard]} size={11} /> {HAZARD_NAME[state.hallHazard].toUpperCase()}
+            </span>
+          )}
+          {state.revisit && <span className="tag good">BACK IN ROOM {state.revisit.room}</span>}
           {giant && (
             <span className="tag bad gname" title={`It leaves after turn ${RULES.giantLeave} if it still stands.`}>
               <Icon name="giant" size={11} /> {GIANT_NAMES[giant.kind].toUpperCase()} · leaves after turn {RULES.giantLeave}
@@ -274,7 +281,7 @@ export function Battle({ state, dispatch }: { state: GameState; dispatch: Dispat
         {sheet ?? (
           <div className="known">
             <div className="label">Known intentions</div>
-            {intents.length === 0 && <div className="muted small">Nothing telegraphed.</div>}
+            {intents.length === 0 && <div className="muted small">{state.hallHazard === "dark" ? "Blackout: nothing to see." : "Nothing telegraphed."}</div>}
             {intents.map(({ u, it }) => (
               <button key={u.uid} className={`kline i-${it!.blocked ? "blocked" : it!.kind}`} onClick={() => tapUnit(u)}>
                 <Icon name={it!.blocked ? "plug" : it!.icon} size={12} />

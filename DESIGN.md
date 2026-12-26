@@ -1,4 +1,4 @@
-# Mechanica Descent — build notes (v1.7)
+# Mechanica Descent — build notes (v1.8)
 
 Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs mark TUNE LATER is a field in `RULES`.
 
@@ -50,7 +50,134 @@ Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs 
 | `src/game/map.ts` | v1.7 the dungeon map's record: each room's two halls, the one taken, what happened in it, what followed, and the halls passed by for a later ability |
 | `src/ui/DungeonMap.tsx` | v1.7 the isometric map: floor plates, cutaway rooms, stairs; the route screen's level map and the full map |
 | `src/ui/v17.css` | v1.7 styles for the map |
-| `src/game/tests/` | 562 tests: the briefs' scenarios, invariants under random play, save/reload |
+| `src/game/content18.ts` | v1.8 elite pack mechs, hall hazards, and going back to a missed hall (Returns from cards and items) |
+| `src/ui/sound.ts`, `src/ui/soundCues.ts` | v1.8 sound synthesized in the browser, and which change in the game plays which sound |
+| `src/ui/v18.css` | v1.8 styles: elite flags, hazard lines, the Go back list, the Wrong Hallway on the map |
+| `src/game/tests/` | 580 tests: the briefs' scenarios, invariants under random play, save/reload |
+
+## What v1.8 adds
+
+Prompt 24 picked five things from the content list: return cards and items (1), the Wrong Hallway's branch on the map (2), elite packs (6), hazard rooms shown on the map (7), and sound (17). Every name, line, number and sound here is a placeholder; every number is a TENTATIVE field in `RULES`.
+
+### Going back to a missed hall
+
+- **Returns** let you go back through a hall you passed by. Anthony's answer: advanced cards and items give them, one, two or more at a time.
+  - **Retrace** (rare card, 1 Energy, exhausts): draw 1 and gain a Return.
+  - **Survey of the Old Route** (rare card, 2 Energy, exhausts): gain 2 Returns.
+  - **Backtrace Spool** (Tech Stop item, 3 Scrap): 1 Return.
+  - **Pathfinder Core** (Tech Stop item, 6 Scrap): 3 Returns.
+  Cards' Returns are spent first, then items' charges. An item is gone once its charges are.
+- **Between rooms,** with a Return, the route screen lists each hall you passed by: the pack that waited there and its hazard. A gold chip in the top bar counts your Returns.
+- **Going back:** you fight what waited behind both halls then. A red hall adds one Light and its chance of a crazy mech. The hall's hazard comes with it. There is no Nightmare card, giant or guardian.
+- **Then** the reward, and you are back at the same room's two halls. It does not count as a room deeper (a guess: see the open questions). Each missed hall can be gone back to once.
+- **On the map,** a hall gone back to is lit with a gold dashed edge, and its card tells what happened there.
+
+### The Wrong Hallway on the map
+
+Its rooms branch off the hall it opened from, as small violet rooms. A normal hall's branch runs off the back of the floor. A red hall's drops below the floor's front edge, clear of the level's name. Their cards name them.
+
+### Elite pack mechs
+
+- **When:** from room 5, a basic pack mech (Light, Scout, Gunner, Shield, Mortar, Level 2) may come in elite. The chance is 6%, plus 2 points a room deeper, up to 30%. At most one per pack, or two from room 13.
+- **The twists:**
+  - **Plated:** +1 armor.
+  - **Ace:** hits 1 harder, and has +2 HP.
+  - **Volatile:** when it goes, it deals 2 to whatever of yours stands in its column.
+  - **Patched:** mends 1 after each of its turns.
+- **Reward:** each pays +2 Scrap when it goes.
+- **On the board:** its tile has a gold edge and a flag with its twist. The log names it when the pack comes in.
+- **The dice:** elites are rolled on side dice, so the rest of the run rolls as it did.
+
+### Hazards in the halls
+
+- **When:** from room 2, each hall may carry a hazard: 20% for the normal hall, 32% for the red hall. Never the level's own hazard.
+- **The hazards:**
+  - **Live press:** the Fabrication Floor's press.
+  - **Coolant fog:** the Coolant Galleries' aim rule.
+  - **Seepage:** +2 Contamination.
+  - **Blackout:** you cannot see what the enemy plans.
+  - **Parts cache:** +3 Scrap when the room is clear.
+- **Where they show before you choose:** on the hall's button, and as a sign in the hall on the map.
+- **In the fight:** a chip in the lane heading. The map keeps both halls' hazards.
+- **The dice:** hazards are rolled on side dice too.
+- **Blackout** only hides plans on screen. The bot still reads them, so the sim says nothing about it.
+
+### Sound
+
+- **Synthesized in the browser** (Web Audio). There are no sound files.
+- **What plays:**
+  - a quiet tap on every button;
+  - a door as a fight starts;
+  - card plays, hits, kills, and a heavier hit when Jubey is hurt;
+  - a chime at your turn, a rising run at a reward, a pad at the Decon Bay, and a long fall at death;
+  - a rumble and slam when a giant arrives, and a call when an elite is in the pack;
+  - the map's door when you choose a hall, and a rewind when you go back;
+  - the machine's reels, a coin shower for the hoard, and a roar for RA-RE WAKES.
+- **The hum:** a low hum runs under the whole descent.
+- **Settings:** a Sound section with Sound on/off, Hum on/off, and a volume slider. Sound is on by default; browsers wait for the first tap before any plays.
+
+### Also fixed
+
+The dragon chip and the new Returns chip sat at the end of the top bar's row of gauges. On a phone that row scrolls sideways, so both could be out of sight. They now come right after the hull.
+
+### Open questions
+
+- Does going back count as a room deeper? It does not, for now.
+- Should Returns be offered as rewards more often than other rare cards, or only from the Tech Stop?
+- Should going back cost something more: Threat, Madness, or a turn of the giant's clock?
+- Elites' and hazards' names and numbers, and every sound, are placeholders.
+
+### Balance
+
+`npm run sim` (2,000 runs a line), share of runs that reach the first Decon:
+
+| Bot | v1.6 | v1.8 |
+| --- | --- | --- |
+| Passive | 49.6% | 51.0% |
+| Careful + Lootbox | 64.6% | 65.2% |
+| Careful + Mine | 69.3% | 68.8% |
+| Careful + Robobuddy | 71.2% | 71.0% |
+| Careful + Satchel | 71.4% | 72.0% |
+| Careful + Warden | 58.8% | 59.4% |
+| Careful + Veteran | 69.8% | 69.5% |
+| Careful, no machine cards | 67.5% | 67.9% |
+| Greedy | 68.2% | 68.5% |
+
+Clean after two legs is 30.9% (29.7% in v1.6), and after three legs 19.6% (20.3%). Every line moves by under 1.5 points: inside the noise. In the first leg, hazards are mostly mild and the cache pays. Elites start at room 5. The bot only gets Returns from rare cards and items.
+
+In 60 deep bot runs given 2 Returns at room 3 (a smoke test), there were:
+- 39 elites (Volatile 11, Patched 12, Plated 9, Ace 7);
+- 98 hall hazards in fights;
+- 94 halls gone back to;
+- Wrong Hallway branches in 24 runs.
+
+### Checked
+
+- **Tests:** 580 pass. The 18 new ones in `v18.test.ts` cover:
+  - **Elites:** their odds; each twist; basic mechs only, never over the cap, on side dice; the pay and the Volatile blast; the Patched mend; elites in real runs.
+  - **Hazards:** none before room 2; never the level's own, on side dice; the hall taken bringing its hazard; the map keeping both; the cache paying; the fog.
+  - **Going back:**
+    - both cards, and items' charges;
+    - offered only between rooms, with a Return, for missed halls;
+    - the whole visit and the return to the same room's choice, with the map written;
+    - never twice, never without a Return;
+    - the bot using Returns, and a mid-visit save.
+  - **Wrong Hallway:** branches in real runs.
+  - **Saves:** an old save playing on.
+- **`npm run build`** passes.
+- **Looked at in headless Chrome** at phone and tablet size:
+  - the route with both hazards and the Go back list;
+  - a Blackout fight with two elites;
+  - the full map with a hall gone back to and two Wrong Hallway branches.
+
+  Fixed on the way:
+  - elite names cut off (the twist moved into the flag);
+  - a flag running into the next tile;
+  - a red hall's branch over the level's name;
+  - the hidden chips.
+- **Not tested:**
+  - sound on a real device. Headless runs are silent, so nothing here proves how it sounds or how loud it is. iPads may follow the mute switch.
+  - a real iPad at all.
 
 ## What v1.7 adds
 
@@ -1478,3 +1605,9 @@ Read as: the four lines answer v1.6's questions in order (RA-RE's machine and th
 > Content addition options
 
 Read as: the three lines answer v1.7's questions in order (the go-back ability; whether a passed-by hall's card shows its pack; a Wrong Hallway branch on the map). "Content addition options" asks for a list of content to add, to pick from.
+
+**Prompt 24 (2026-12-26)**, in reply to the content addition options and "My picks for the next slice would be 1, 2, 7 and 17."
+
+> Do your picks plus 6
+
+Read as: build options 1 (return cards and items), 2 (the Wrong Hallway's branch on the map), 7 (hazard rooms shown on the map), 17 (sound), and 6 (elite packs). That is v1.8.

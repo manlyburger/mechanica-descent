@@ -48,7 +48,11 @@ const P: Record<string, string> = {
   cap: "M5 8h14v8H5zM8 8V5h8v3M8 16v3M16 16v3",
   wait: "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7v5l3 3",
   press: "M4 4h16v4H4zM12 8v6M7 14h10l-1 3H8zM3 21h18",
+  map: "M3 6l6-3l6 3l6-3v15l-6 3l-6-3l-6 3zM9 3v15M15 6v15", // v1.7
+  diamond: "M12 3l8 9l-8 9l-8-9z", // v1.7: a guardian on the map
 };
+/** v1.7: the raw paths, for drawing these icons inside a larger SVG (the dungeon map). */
+export const ICON_PATHS = P;
 const FILLED = new Set(["energy", "hp", "stun", "burn", "block", "armor"]);
 
 export function Icon({ name, size = 14, className }: { name: keyof typeof P | string; size?: number; className?: string }) {

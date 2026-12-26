@@ -5,7 +5,7 @@ Phone-first roguelike card game. TypeScript, React, Vite. This repository is pub
 ## Commands
 - Setup: `npm ci`
 - One suite: `npx vitest run brief1` (any part of a file name in `src/game/tests/`)
-- Full set (548 tests, about 2½ minutes): `npm test`
+- Full set (562 tests, about 2½ minutes): `npm test`
 - Type check and build: `npm run build`
 - Balance: `npm run sim`
 - Pictures, after a build: `python3 tools/look.py index.html title` (tablet, phone and phone-landscape, into `look/`; `--js` runs a step first)

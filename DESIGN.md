@@ -1,4 +1,4 @@
-# Mechanica Descent — build notes (v1.6)
+# Mechanica Descent — build notes (v1.7)
 
 Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs mark TUNE LATER is a field in `RULES`.
 
@@ -47,7 +47,118 @@ Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs 
 | `src/ui/Giants.tsx` | v1.6 the giants drawn across the enemy lane, and their arrival scenes |
 | `src/ui/Machine.tsx` | v1.6 RA-RE's machine, its reels, and the two jackpot scenes |
 | `src/ui/v16.css` | v1.6 styles for giant lanes, marks on your line, arrivals, the machine and the jackpots |
-| `src/game/tests/` | 548 tests: the briefs' scenarios, invariants under random play, save/reload |
+| `src/game/map.ts` | v1.7 the dungeon map's record: each room's two halls, the one taken, what happened in it, what followed, and the halls passed by for a later ability |
+| `src/ui/DungeonMap.tsx` | v1.7 the isometric map: floor plates, cutaway rooms, stairs; the route screen's level map and the full map |
+| `src/ui/v17.css` | v1.7 styles for the map |
+| `src/game/tests/` | 562 tests: the briefs' scenarios, invariants under random play, save/reload |
+
+## What v1.7 adds
+
+The map from Prompt 22: a stacked, dungeon-style isometric map that fills out as rooms are decided. The hall you took is lit; the hall you passed by stays, darkened and faded. A later ability may take you back to them.
+
+### How it looks
+
+- **One floor per level.** Each level is a stone floor plate seen at an isometric angle. Its four rooms run along it. Each room is two halls side by side: the normal hall and the red hall.
+- **Floors stack downward.** After the guardian's room comes the Decon Bay, in gold. A stair runs from it down to the next level's floor. Each floor turns the other way, so the stack zigzags.
+- **Each hall is a cutaway room:** a floor, two back walls, a door toward the way you came, and the edge of its slab.
+- **A sign stands in each hall you took,** saying what happened there:
+  - a fight;
+  - an event;
+  - a Nightmare Room;
+  - the Riflemen or a giant;
+  - a guardian;
+  - a skull where Jubey fell.
+  The room's number is on its floor.
+- **Tech Stops** are small teal landings between rooms.
+- **The hall you passed by** stays where it was, dark and faded, with a dashed outline.
+- **Rooms not reached yet** are dashed outlines in the dark, with the guardian's name and the Decon Bay marked.
+- **Jubey** is a gold pin. Each level's name is engraved along the front edge of its floor.
+- All of it is placeholder art in the house palette.
+
+### Where it shows
+
+- **On the route screen:** the level you are on, with the two halls you are choosing between edged and pulsing.
+  - Tap a hall on the map, or use the usual buttons.
+  - The choice shows for half a second before the hall opens: the hall taken lights up and the other fades. With motion turned off, it opens at once.
+- **The room chip in the top bar** ("R3 L1") is now a button with a map icon. It opens the whole map over everything, scrolled to where you are.
+  - Tap any room to see what happened there: the hall taken, the pack fought, events by name, how a giant or a guardian fight ended, and what came after.
+  - A hall you passed by says what waited behind it.
+
+### What it records
+
+`src/game/map.ts` keeps `state.map`, one entry for each room reached. Each entry holds:
+- the room's number and level, and whether it is a guardian's room;
+- the hall taken;
+- the pack that waited behind both halls;
+- notes on what happened:
+  - events, by title, and Nightmare Rooms;
+  - the fight: its pack, the Riflemen, a giant and whether it fell or left, or a guardian and whether it was beaten;
+- what came after: a Tech Stop, or the Decon Bay's choice (deeper or clean);
+- whether Jubey fell there.
+
+How it is kept:
+- **It only writes down what happened.** The reducer calls it after each action. It never touches the run's dice or changes play. A test plays the same runs with the map wiped after every step, and they come out the same.
+- **For the later ability:** `unchosenHalls(state)` lists each hall passed by, with its room, its level and the pack that waited there. Nothing uses it yet.
+- **Saves:** the key appears the first time a room opens, so older saves load. A run saved before v1.7 starts its map at its next room, and the map says the earlier rooms were not recorded.
+
+### Readings I had to choose
+
+- **"Rooms chosen and unchosen":** each room in Descent is a choice between two halls, so each room is a pair of halls on the map. Events and fights happen inside the hall taken. They are signs, not rooms of their own.
+- **"Stacked":** one floor per level, stacked downward, with a stair from each Decon Bay.
+- **"A later special ability can allow you to go back to them":** the ability is not built. The map keeps what it would need.
+- **The Tech Stop** after each room is a small landing, not a choice.
+
+### Open questions
+
+- **The ability to go back:**
+  - What is it? A card, a pilot's skill, RA-RE, or a Decon Bay service?
+  - What does it cost?
+  - Does going back count as a new room deeper, or happen outside the count?
+- Should a passed-by hall's card say what waited behind it, as it does now, or keep that hidden until the ability?
+- Should a Wrong Hallway's rooms get their own branch on the map?
+
+### Checked
+
+- **Tests:** 562 pass. The 14 new ones in `v17.test.ts` cover:
+  - a room's halls going on the map undecided, with their pack;
+  - the hall taken, and a refused pick changing nothing;
+  - pack names;
+  - a giant written down as fallen or gone;
+  - the hall passed by kept for the ability.
+  - **Across whole bot runs:**
+    - every room once, in order;
+    - a Tech Stop or the Decon Bay's choice after each room;
+    - a fall where Jubey died;
+    - every fight named, and every giant's and guardian's end recorded;
+    - no recovery screen written down as an event.
+  - **Play and saves:**
+    - runs playing out the same with the map wiped after every step;
+    - the map never reading the dice;
+    - a save round trip;
+    - a save from before the map playing on.
+- **`npm run build`** passes.
+- **Looked at in headless Chrome** at phone, tablet and phone-on-its-side size:
+  - the route map at rooms 3 and 5;
+  - a choice landing, stepped frame by frame;
+  - the full map three levels deep;
+  - a room's card;
+  - a death;
+  - a Decon Bay;
+  - a save from before the map.
+
+  Fixed on the way:
+  - room numbers hidden under the next room (now on their own floor);
+  - level names colliding with the floor above (now engraved on the slab's edge);
+  - Decon Bay labels under the stairs;
+  - Tech Stop signs cluttering the floor;
+  - the top bar showing through the full map;
+  - the gold pin covering the skull where Jubey fell;
+  - passed-by halls vanishing on the dark floor;
+  - the route map too tall on a phone on its side.
+- **Balance:** nothing changed. The map only writes down what happens, so the sim was not rerun, and v1.6's numbers stand.
+- **Not tested:**
+  - a real iPad: the frame rate of a deep map, and how the half-second choice feels;
+  - screen readers beyond the labels on the map's tappable halls.
 
 ## What v1.6 adds
 

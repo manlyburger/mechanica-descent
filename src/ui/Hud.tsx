@@ -54,6 +54,7 @@ export function Hud({
   onHelp,
   onSettings,
   onMachine,
+  onMap,
 }: {
   state: GameState;
   crew: boolean;
@@ -65,6 +66,7 @@ export function Hud({
   onHelp: () => void;
   onSettings: () => void;
   onMachine?: () => void;
+  onMap?: () => void;
 }) {
   const j = jubey(state);
   const inRun = state.phase !== "title";
@@ -79,11 +81,11 @@ export function Hud({
           <span className="sub">DESCENT</span>
         </div>
         {lv && (
-          <span className="depth" title={`Room ${state.room}. ${lv.title}`}>
-            <Icon name="depth" size={12} />
+          <button className="depth" onClick={onMap} title={`Room ${state.room}. ${lv.title}. Open the map.`} aria-label={`Room ${state.room}, ${lv.title}. Open the map.`}>
+            <Icon name="map" size={12} />
             <b>R{state.room}</b>
             <span>{lv.title.split(":")[0].replace("Level ", "L")}</span>
-          </span>
+          </button>
         )}
         <span className="hud-btns">
           {inRun && (crewN > 0 || state.items.length > 0 || state.parts > 0) && (

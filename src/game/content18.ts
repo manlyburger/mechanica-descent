@@ -56,7 +56,7 @@ export function makeChamp(u: Unit, k: ChampKind) {
 /** An elite goes down: it pays, and a Volatile one takes something with it. */
 export function champKilled(state: GameState, u: Unit) {
   if (!u.champ) return;
-  addScrap(state, RULES.champScrap, `the ${CHAMP_NAME[u.champ]} ${label(u.kind).replace(/ Mech$/, "")}'s parts`);
+  addScrap(state, RULES.champScrap + (state.relics?.includes("mark") ? 2 : 0), `the ${CHAMP_NAME[u.champ]} ${label(u.kind).replace(/ Mech$/, "")}'s parts`);
   if (u.champ === "volatile") {
     const hit = living(state, "friendly").find((f) => f.slot === u.slot && !f.elevated);
     log(state, `Its core goes up${hit ? `, into the ${hit.kind === "jubey" ? "Jubey" : label(hit.kind)}` : ""}.`);

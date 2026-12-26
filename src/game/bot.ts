@@ -1,6 +1,7 @@
 // A heuristic player for the balance sim, and a random player for the fuzz test.
 // The heuristic bot is a decent-but-not-clever pilot: its results are a floor.
 
+import { canUpgrade, upgradeOffer, upgradePrice } from "./content19";
 import { missedHalls, returnsLeft } from "./content18";
 import type { LoadoutPick, ServiceRecord } from "./record";
 import * as WS from "./workshop";
@@ -310,6 +311,12 @@ export function botMove(s: GameState, style: BotStyle): Action {
     case "decon":
       return { type: "decon", deeper: s.tally.decons + 1 < style.legs && !!j && j.hp >= 3 };
     case "tech": {
+      // v1.9: one bench upgrade a stop, when it leaves Scrap for the rest: attacks first
+      const energyFirst = legalActions(s).some((x) => x.type === "buyEnergy") || !!ENERGY_UP.find((x) => x.from === s.energyCap && s.rs >= x.rs);
+      if (upgradeOffer(s) && !energyFirst && s.scrap >= upgradePrice(s) + 4) {
+        const pickUp = [...s.deck].filter(canUpgrade).sort((x, y) => Number(CARDS[y.id].cats.includes("Attack")) - Number(CARDS[x.id].cats.includes("Attack")))[0];
+        if (pickUp) return { type: "upgrade", uid: pickUp.uid };
+      }
       // Put willing crew to work: an empty frame first, otherwise on foot.
       if (style.machines) {
         const frame = s.units.find((u) => u.kind === "frame" && u.side === "friendly" && !u.pilot);

@@ -51,4 +51,4 @@ export function usePrefs(): [Prefs, (p: Partial<Prefs>) => void] {
 }
 
 /** The build shown in Settings. Bump with package.json and the page title. */
-export const BUILD = "v1.8";
+export const BUILD = "v1.9";

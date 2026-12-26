@@ -4,7 +4,7 @@
 
 export type Sfx =
   | "tap" | "card" | "hit" | "kill" | "hurt" | "turn" | "reward" | "choose" | "door"
-  | "giant" | "spin" | "jackpot" | "wake" | "death" | "decon" | "elite" | "back";
+  | "giant" | "spin" | "jackpot" | "wake" | "death" | "decon" | "elite" | "back" | "relic" | "anvil";
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -132,6 +132,15 @@ export function sfx(name: Sfx) {
     case "back":
       hiss(c, { dur: 0.6, vol: 0.1, freq: 2400, sweep: 500, q: 0.6 });
       tone(c, { type: "triangle", f0: 784, f1: 392, dur: 0.4, vol: 0.05 });
+      break;
+    case "relic": // v1.9: a shimmer, then a low bell
+      [1319, 1568, 1976, 2637].forEach((f, i) => tone(c, { type: "sine", f0: f, dur: 0.5, vol: 0.04, at: i * 0.05 }));
+      tone(c, { type: "triangle", f0: 196, dur: 1.4, vol: 0.09, at: 0.15 });
+      break;
+    case "anvil": // v1.9: the bench
+      tone(c, { type: "square", f0: 880, f1: 860, dur: 0.25, vol: 0.05 });
+      tone(c, { f0: 1760, dur: 0.6, vol: 0.05 });
+      hiss(c, { dur: 0.06, vol: 0.2, freq: 4000, q: 0.8 });
       break;
     case "elite":
       tone(c, { type: "sawtooth", f0: 196, dur: 0.35, vol: 0.06 });

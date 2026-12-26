@@ -1,8 +1,10 @@
 import { runSummary, type ServiceRecord } from "../game/record";
+import { RELICS } from "../game/content19";
+import { canUpgrade, upgradePrice, upText } from "../game/content19";
 import { RecordLine } from "./Record";
 import { useState } from "react";
 import { nextLevel } from "../game/levels";
-import { CARDS, ENERGY_UP, HP_UP, RULES, VARIANTS, depthFor, label } from "../game/data";
+import { CARDS, cardName, ENERGY_UP, HP_UP, RULES, VARIANTS, depthFor, label } from "../game/data";
 import { GEAR, WS, jubey, living, ITEMS, type GameState } from "../game/engine";
 import { FRAME_FAULTS } from "../game/pilots-data";
 import type { WorkshopOp } from "../game/state";
@@ -37,6 +39,16 @@ export function Reward({ state, dispatch }: { state: GameState; dispatch: Dispat
   return (
     <section className="panel">
       <h2>Pulled from the room</h2>
+      {state.relicNew && (
+        <div className="relicnew" role="status">
+          <span className="relicgem" aria-hidden="true">◈</span>
+          <div>
+            <div className="label">Relic found</div>
+            <b>{RELICS[state.relicNew].name}</b>
+            <p>{RELICS[state.relicNew].text} It stays for the rest of the run.</p>
+          </div>
+        </div>
+      )}
       <p className="muted">Add one card to the deck, or travel light.</p>
       <div className="pickcol">
         {state.rewardShown.map((id) => (
@@ -120,6 +132,7 @@ export function Tech({ state, dispatch }: { state: GameState; dispatch: Dispatch
             ))}
           </div>
         ))}
+        <Bench state={state} dispatch={dispatch} />
         {state.shop.some(Boolean) && (
           <div className="offer">
             <div className="lane-label">QUARTERMASTER CRATE · PILOT GEAR</div>
@@ -267,5 +280,33 @@ export function End({ state, record, dispatch }: { state: GameState; record: Ser
         Descend again
       </button>
     </section>
+  );
+}
+
+/** v1.9: the Tech Stop's bench. One card upgrade a stop, for Scrap; each costs more than the last. */
+function Bench({ state, dispatch }: { state: GameState; dispatch: Dispatch }) {
+  const price = upgradePrice(state);
+  const seen = new Set<string>();
+  const cards = state.deck.filter((c) => {
+    const k = `${c.id}|${c.variant ?? ""}`;
+    if (!canUpgrade(c) || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  if (!cards.length) return null;
+  const done = !!state.upStop;
+  return (
+    <div className="offer bench">
+      <div className="lane-label">
+        BENCH · UPGRADE ONE CARD · {done ? "DONE THIS STOP" : `${price} SCRAP`}
+      </div>
+      <div className="benchrow">
+        {cards.map((c) => (
+          <button key={c.uid} className="btn mini" disabled={done || state.scrap < price} onClick={() => dispatch({ type: "upgrade", uid: c.uid })}>
+            {cardName(c.id, c.variant)} +<small>{upText(c.id).replace("Upgraded: ", "")}</small>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

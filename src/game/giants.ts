@@ -11,6 +11,7 @@
 // out on its turn: shift out, kill the part that makes it, or brace. Killing the body ends
 // the fight. Every number is a TENTATIVE field in RULES; every line is a placeholder.
 
+import { grantRelic } from "./content19";
 import { RULES, label, type UnitKind } from "./data";
 import { addScrap, deal, jubey, living, log, payEnergy, pick, repair, spawn, unit } from "./core";
 import type { GameState, GiantKind, GiantPart, GiantState, Plan, Unit } from "./state";
@@ -737,6 +738,7 @@ export function giantOnKilled(state: GameState, u: Unit) {
 }
 
 function collapse(state: GameState, g: GiantState) {
+  grantRelic(state, `out of ${GIANT_NAMES[g.kind]}'s wreck`); // v1.9
   for (const p of state.units) if (p.giant === g.kind) p.hp = 0;
   state.units = state.units.filter((p) => p.giant !== g.kind);
   g.held = undefined;

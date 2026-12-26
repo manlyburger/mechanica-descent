@@ -218,6 +218,7 @@ export function addNightmare(state: GameState, n: number) {
   }
 }
 export function addContamination(state: GameState, n: number, why: string) {
+  if (state.relics?.includes("lining")) n -= 1; // v1.9: Lead Lining
   if (n <= 0) return;
   state.contamination += n;
   log(state, `${why} Contamination ${state.contamination}.`);
@@ -227,7 +228,7 @@ export function gainBlock(state: GameState, n: number) {
     log(state, "Defenses stripped. No Block.");
     return;
   }
-  state.block += n;
+  state.block += n + (state.cardUp === "block" ? RULES.upBlock : 0); // v1.9: an upgraded defense
   log(state, `Block ${state.block}.`);
 }
 
@@ -306,7 +307,7 @@ export function deal(state: GameState, target: Unit | undefined, amount: number,
     log(state, `${src} goes in through the burst chassis${through.open ? ", facing you: no armor" : ", turned away"}.`);
     if (through.open) opts = { ...opts, pierce: 99 };
   } else if (giantPathBlocked(state, target, "direct")) return 0;
-  let dmg = mtAmount(state, target, amount) + (target.weak ? 1 : 0) + giantBonus(state, target); // v1.5: the MT set's modifiers; v1.6: down the Barger's throat
+  let dmg = mtAmount(state, target, amount) + (target.weak ? 1 : 0) + giantBonus(state, target) + (state.cardUp === "dmg" && target.side === "enemy" ? RULES.upDmg : 0); // v1.9: an upgraded attack // v1.5: the MT set's modifiers; v1.6: down the Barger's throat
   const armor = Math.max(0, target.armor + giantArmorMod(state, target) - (opts.pierce ?? 0)) + mtArmor(state, target);
   if (armor > 0) {
     dmg = Math.max(0, dmg - armor);
@@ -456,7 +457,7 @@ function killEnemy(state: GameState, u: Unit) {
     state.madness += RULES.rifleMadness;
     log(state, `+${RULES.rifleCash} Cash off the body. +${RULES.rifleMadness} Madness.`);
   } else if (!giant) {
-    const rsP = RULES.rsDrop * (state.pathRisky ? RULES.riskyRsMult : 1);
+    const rsP = RULES.rsDrop * (state.pathRisky ? RULES.riskyRsMult : 1) + (state.relics?.includes("chip") ? 0.1 : 0); // v1.9: Lucky Reactor Chip
     if (u.kind !== "drone" && u.kind !== "capsule" && u.kind !== "relay" && !u.temp && chance(state, rsP)) {
       state.rs += 1;
       log(state, "+1 Reactor Salvage.");

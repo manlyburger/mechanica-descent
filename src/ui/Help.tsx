@@ -1,4 +1,5 @@
 import { CARDS, RULES } from "../game/data";
+import { RELICS } from "../game/content19";
 import {
   type GameState,
 } from "../game/engine";
@@ -24,9 +25,15 @@ export function Gear({ state }: { state: GameState }) {
   if (state.team.knownRoute && state.team.introduced) g.push("R-8 route known");
   if (state.parts) g.push(`Cockpit Parts ${state.parts}/3`);
   for (const r of state.roster) if (r.custody === "captive" && r.strain >= 70) g.push(`${r.name} RESTLESS`);
-  if (!g.length) return null;
+  const relics = state.relics ?? [];
+  if (!g.length && !relics.length) return null;
   return (
     <div className="gear">
+      {relics.map((r) => (
+        <span key={r} className="relic" title={RELICS[r].text}>
+          ◈ {RELICS[r].name}
+        </span>
+      ))}
       {g.map((x) => (
         <span key={x} className={/UNSTABLE|LAST|UNVERIFIED|RESTLESS/.test(x) ? "warn" : ""}>
           {x}

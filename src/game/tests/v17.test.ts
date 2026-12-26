@@ -2,6 +2,7 @@
 // in it and what followed, and keeps the hall passed by for a later ability. It never
 // changes play.
 
+import { RETURN_ITEMS } from "../content18";
 import { describe, expect, it } from "vitest";
 import { createGame, migrate, reduce, type Action, type GameState } from "../engine";
 import { botMove, CAREFUL, GREEDY, playRun } from "../bot";
@@ -112,12 +113,16 @@ describe("v1.7 the map over whole runs", () => {
     expect(giants).toBeGreaterThan(0);
     expect(recoveries).toBeGreaterThan(0); // and there were recovery screens to leave out
   }, 60_000);
-  it("never changes play: a run with its map wiped after every step plays out the same", () => {
+  // v1.8 made the map load-bearing for one thing: going back to a missed hall reads it. So both runs
+  // are kept from holding a Return; with none to spend, writing the map must change nothing.
+  it("never changes play: a run with its map wiped after every step plays out the same (no Returns)", () => {
     for (const seed of [3, 11, 29]) {
       const go = (wipe: boolean) => {
         let s = reduce({ seed, best: 0 } as GameState, { type: "start", seed });
         for (let i = 0; i < 4000 && s.phase !== "dead" && s.phase !== "win"; i++) {
           s = reduce(s, botMove(s, { ...GREEDY, legs: 2 }));
+          s.returns = 0;
+          s.items = s.items.filter((x) => !RETURN_ITEMS.includes(x.id));
           if (wipe) delete s.map;
         }
         return s;

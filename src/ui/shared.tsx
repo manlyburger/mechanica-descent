@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { costOf, upText } from "../game/content19";
 import { CARDS, cardName, cardText, type CardId, type UnitKind } from "../game/data";
 import { type Action } from "../game/engine";
 import { CAT_VAR, CardArt } from "./art";
@@ -37,16 +38,20 @@ const RARITY_PIP: Record<string, string> = { common: "", uncommon: "◆", rare: 
  * MT set the mech it comes from. Every card shows its text; small hand cards on a phone
  * fold the text away (App.css) and the selected card is shown large above the hand.
  */
-export function CardView({ card, selected, dim, big, onClick, disabled, why }: { card: { id: CardId; variant?: string; rounds?: number; dmg?: number; temp?: boolean }; selected?: boolean; dim?: boolean; big?: boolean; onClick?: () => void; disabled?: boolean; why?: string | null }) {
+export function CardView({ card, selected, dim, big, onClick, disabled, why }: { card: { id: CardId; variant?: string; rounds?: number; dmg?: number; temp?: boolean; up?: boolean }; selected?: boolean; dim?: boolean; big?: boolean; onClick?: () => void; disabled?: boolean; why?: string | null }) {
   const d = CARDS[card.id];
   const cat = d.cats[0];
-  const cls = ["card", `r-${d.rarity}`, selected ? "sel" : "", dim ? "dim" : "", big ? "big" : "", d.cats.includes("Nightmare") ? "night" : "", d.deploys ? "machine" : "", d.exhaust || card.rounds !== undefined ? "ammo" : "", d.set === "MT" ? "set-mt" : "", card.temp ? "temp" : ""].join(" ");
+  const cls = ["card", `r-${d.rarity}`, selected ? "sel" : "", dim ? "dim" : "", big ? "big" : "", d.cats.includes("Nightmare") ? "night" : "", d.deploys ? "machine" : "", d.exhaust || card.rounds !== undefined ? "ammo" : "", d.set === "MT" ? "set-mt" : "", card.temp ? "temp" : "", card.up ? "up" : ""].join(" ");
+  const cost = costOf({ uid: "", ...card }); // v1.9: an upgrade may make it cheaper
   const extra = card.dmg !== undefined ? ` (${card.dmg} damage)` : card.rounds !== undefined ? ` (${card.rounds} rounds left)` : "";
   return (
-    <button className={cls} onClick={onClick} disabled={disabled} style={{ ["--tone" as string]: `var(${CAT_VAR[cat]})` }} aria-label={`${cardName(card.id, card.variant)}, ${d.unplayable ? "unplayable" : `${d.cost} Energy`}${d.scrap ? `, ${d.scrap} Scrap` : ""}. ${cardText(card.id, card.variant)}${extra}`}>
+    <button className={cls} onClick={onClick} disabled={disabled} style={{ ["--tone" as string]: `var(${CAT_VAR[cat]})` }} aria-label={`${cardName(card.id, card.variant)}, ${d.unplayable ? "unplayable" : `${cost} Energy`}${d.scrap ? `, ${d.scrap} Scrap` : ""}. ${cardText(card.id, card.variant)}${card.up ? ` ${upText(card.id)}` : ""}${extra}`}>
       <span className="chead">
-        {!d.unplayable ? <span className="cost">{d.cost}</span> : <span className="cost none">–</span>}
-        <span className="cname">{cardName(card.id, card.variant)}</span>
+        {!d.unplayable ? <span className={`cost${cost < d.cost ? " cheap" : ""}`}>{cost}</span> : <span className="cost none">–</span>}
+        <span className="cname">
+          {cardName(card.id, card.variant)}
+          {card.up && <b className="cplus">+</b>}
+        </span>
         {d.scrap ? (
           <span className="scrapcost" title={`${d.scrap} Scrap`}>
             <Icon name="scrap" size={10} />
@@ -63,6 +68,7 @@ export function CardView({ card, selected, dim, big, onClick, disabled, why }: {
       <span className="ctext">
         {cardText(card.id, card.variant)}
         {extra && <b>{extra}</b>}
+        {card.up && <em className="cup">{upText(card.id)}</em>}
       </span>
       {d.frame && <span className="csrc">{d.frame}</span>}
       {why && <span className="cwhy">{why}</span>}

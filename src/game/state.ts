@@ -383,6 +383,7 @@ export interface CardInst {
   variant?: string;
   rounds?: number;
   temp?: boolean; // removed when the fight ends
+  up?: boolean; // v1.9: upgraded at a Tech Stop
   dmg?: number; // v1.5: a Borrowed Gun's damage, set when it is taken
   expires?: number; // room number after which a loaned card is removed
 }
@@ -507,6 +508,16 @@ export interface GameState {
   hallHazard?: HallHazard;
   /** v1.8: visits to a missed hall, from cards. Items with charges add theirs. */
   returns?: number;
+  /** v1.9: the upgrade on the card being played, if any. */
+  cardUp?: "dmg" | "block" | "cost" | "draw";
+  /** v1.9: this Tech Stop's bench has been used. */
+  upStop?: boolean;
+  /** v1.9: upgrades bought this run (each costs more). */
+  upgrades?: number;
+  /** v1.9: relics held for the rest of the run. */
+  relics?: ("plate" | "capacitor" | "hook" | "damper" | "chip" | "kit" | "lining" | "fragment" | "mark")[];
+  /** v1.9: the relic found in this room, shown at the reward. */
+  relicNew?: "plate" | "capacitor" | "hook" | "damper" | "chip" | "kit" | "lining" | "fragment" | "mark";
   /** v1.8: you are back in a hall you passed by. The room's own choice waits for you after. */
   revisit?: { room: number; risky: boolean };
   /** Pilots alive inside wedged wrecks, waiting for someone to cut them out. */
@@ -603,6 +614,7 @@ export type Action =
   | { type: "nextRoom" }
   | { type: "spin" }
   | { type: "revisit"; room: number }
+  | { type: "upgrade"; uid: string }
   | { type: "qa"; cmd: string; n?: number; s?: string };
 
 export type WorkshopOp = "bolt" | "unbolt" | "overhaul" | "cannibalize" | "juryrig" | "rig" | "core";

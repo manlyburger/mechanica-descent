@@ -1,4 +1,4 @@
-# Mechanica Descent — build notes (v1.8)
+# Mechanica Descent — build notes (v1.9)
 
 Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs mark TUNE LATER is a field in `RULES`.
 
@@ -53,7 +53,89 @@ Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs 
 | `src/game/content18.ts` | v1.8 elite pack mechs, hall hazards, and going back to a missed hall (Returns from cards and items) |
 | `src/ui/sound.ts`, `src/ui/soundCues.ts` | v1.8 sound synthesized in the browser, and which change in the game plays which sound |
 | `src/ui/v18.css` | v1.8 styles: elite flags, hazard lines, the Go back list, the Wrong Hallway on the map |
-| `src/game/tests/` | 580 tests: the briefs' scenarios, invariants under random play, save/reload |
+| `src/game/content19.ts` | v1.9 card upgrades at the Tech Stop's bench, and relics that last the run |
+| `src/ui/v19.css` | v1.9 styles: upgraded cards, the bench, relics |
+| `src/game/tests/` | 591 tests: the briefs' scenarios, invariants under random play, save/reload |
+
+## What v1.9 adds
+
+Prompt 25 updated the playable page to v1.8, then picked options 11 (card upgrades) and 12 (relics) from the content list. Names, lines and numbers are placeholders; the numbers are TENTATIVE fields in `RULES`.
+
+### Card upgrades
+
+- **The bench:** each Tech Stop has a bench. Upgrade one card a stop, for Scrap: 4 for the first of the run, 1 more for each after (`upScrap`, `upScrapStep`). Each card can be upgraded once. Temporary and unplayable cards cannot.
+- **What an upgrade does depends on the card:**
+  - **Attacks:** +1 damage on each hit on an enemy (`upDmg`).
+  - **Defenses:** +2 Block (`upBlock`).
+  - **Everything else:** costs 1 less Energy, or, if it already costs nothing, draws 1 when played.
+- **On the card:** a "+" after its name and a gold line saying what the upgrade does. A cheaper cost shows in green.
+- This is separate from the older rebuild into a variant (Salvage Leech and others), which stays as it was.
+- **The bot** upgrades once its next Energy step is bought, attacks first.
+
+### Relics
+
+- **Where they come from:** beating a level's guardian, or bringing down a wreck giant, gives a relic you do not have yet. It is picked on side dice, so the rest of the run rolls as before.
+- **Where they show:** a "Relic found" panel at that room's reward, and a gold chip for each relic under the top bar for the rest of the run.
+- **The nine:**
+  - **Reinforced Hull Plate:** Jubey's max HP +2.
+  - **Spare Capacitor:** +1 Energy on the first turn of every fight.
+  - **Salvager's Hook:** +1 Scrap after every fight won.
+  - **Threat Damper:** Threat drops 1 at the start of every room.
+  - **Lucky Reactor Chip:** Reactor Salvage drops 10 points more often.
+  - **Field Kit:** repairs Jubey 1 at the start of every fight.
+  - **Lead Lining:** every Contamination gain is 1 smaller.
+  - **Old Map Fragment:** a Return at once.
+  - **Hunter's Mark:** elites pay +2 Scrap more.
+
+### Sound
+
+A shimmer and a bell when a relic is found; an anvil ring at the bench.
+
+### A test that changed
+
+v1.7's test "the map never changes play" stopped holding when the bot found the Old Map Fragment. Going back to a missed hall (v1.8) reads the map, so with the map wiped there was nothing to go back to. The test now checks what is still true by design: with no Return to spend, writing the map changes nothing. It no longer covers runs with Returns.
+
+### Open questions
+
+- Should relics also come from the machine's hoard, Nightmare Rooms, or the Tech Stop for a price?
+- Should upgrades be one per Tech Stop, or as many as you can pay for?
+- Should some cards get their own upgrade instead of the general one?
+- Relic names and effects are placeholders.
+
+### Balance
+
+`npm run sim` (2,000 runs a line), share of runs that reach the first Decon:
+
+| Bot | v1.8 | v1.9 |
+| --- | --- | --- |
+| Passive | 51.0% | 51.0% |
+| Careful + Lootbox | 65.2% | 65.2% |
+| Careful + Mine | 68.8% | 68.9% |
+| Careful + Robobuddy | 71.0% | 71.0% |
+| Careful + Satchel | 72.0% | 72.0% |
+| Careful + Warden | 59.4% | 59.4% |
+| Careful + Veteran | 69.5% | 69.5% |
+| Careful, no machine cards | 67.9% | 67.9% |
+| Greedy | 68.5% | 68.3% |
+
+- **The first leg is unchanged:** relics come from guardians and giants, and the bot buys Energy before using the bench.
+- **Deep runs are easier.** Clean after two legs is 34.0% (30.9% in v1.8), and after three legs 21.9% (19.6%). That is relics and upgrades doing what they are for.
+- **The first try** let the bot use the bench before buying Energy. Greedy then fell to 62.4% at the first Decon. The bot's order was changed, not the rules.
+- **Per run** (40 runs a line):
+
+  | Bot | Upgrades | Relics |
+  | --- | --- | --- |
+  | Careful, two legs | 0.07 | 0.90 |
+  | Greedy, three legs | 1.40 | 1.80 |
+
+### Checked
+
+- **Tests:** 591 pass. The 11 new ones in `v19.test.ts` cover:
+  - **Upgrades:** what each kind does; one a stop at a rising price; never twice, never outside a Tech Stop; the attack bonus on a real play; the defense bonus only while played; saves; the bot at the bench.
+  - **Relics:** sources and no duplicates in real runs; each one-time relic; Lead Lining; the Capacitor and the Damper; saves and old saves.
+- **`npm run build`** passes.
+- **Looked at in headless Chrome** at phone size: the bench, a hand of upgraded cards with the Capacitor's Energy, and a reward with a relic found.
+- **Not tested:** a real iPad; how the new sounds sound.
 
 ## What v1.8 adds
 
@@ -1611,3 +1693,10 @@ Read as: the three lines answer v1.7's questions in order (the go-back ability; 
 > Do your picks plus 6
 
 Read as: build options 1 (return cards and items), 2 (the Wrong Hallway's branch on the map), 7 (hazard rooms shown on the map), 17 (sound), and 6 (elite packs). That is v1.8.
+
+**Prompt 25 (2026-12-26)**, in reply to "Want me to update the page to v1.8 so you can hear it on the iPad?"
+
+> Yes
+> Do 11 and 12
+
+Read as: "Yes" updates the playable page to v1.8 (done). Then build options 11 (card upgrades: spend Scrap at a Tech Stop to make a card stronger) and 12 (relics: rare passive items that last the whole run). That is v1.9.

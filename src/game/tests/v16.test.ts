@@ -8,6 +8,7 @@ import { restrainable } from "../capture";
 import { canShift } from "../parts";
 import { BODY, giantArmorMod, giantEligible, giantMarks, LAYOUT, spawnGiant } from "../giants";
 import { canSpin, rollToken, tokenChance } from "../dragon";
+import { applyRun, bankDragon, blankRecord, carriedDragon, cleanRecord, dragonTaken, runSummary } from "../record";
 import { botMove, CAREFUL, GREEDY } from "../bot";
 import { end, findSeed, j, play, qa, RULES, said, sane, withRules } from "./helpers";
 import type { GiantKind, GiantPart } from "../state";
@@ -408,5 +409,43 @@ describe("v1.6 RA-RE's machine", () => {
   it("the bot feeds the machine as soon as it can", () => {
     const s = qa(route(), "tokens", 1);
     expect(botMove(s, CAREFUL)).toEqual({ type: "spin" });
+  });
+});
+
+describe("v1.6 dragon tokens carry between runs (on by default)", () => {
+  const finished = (tokens: number, phase: "dead" | "win" = "dead") => {
+    let s = reduce(reduce(createGame(7), { type: "start", seed: 7, runId: "run-a" }), { type: "loadout", pick: "buddy" });
+    if (tokens) s = qa(s, "tokens", tokens);
+    return { ...s, phase } as GameState;
+  };
+  it("a run's unspent tokens wait in the record, and the next run takes them in", () => {
+    expect(RULES.dragonCarry).toBe(true);
+    const rec = applyRun(blankRecord(), runSummary(finished(2)));
+    expect(rec.dragon).toBe(2);
+    expect(carriedDragon(rec)).toBe(2);
+    const next = reduce(createGame(8), { type: "start", seed: 8, runId: "run-b", record: rec });
+    expect(next.dragon?.tokens).toBe(2);
+    expect(said(next, "DRAGON TOKENS from your last run")).toBe(true);
+    expect(dragonTaken(rec).dragon).toBeUndefined();
+    // the same run applied twice banks nothing twice
+    expect(applyRun(rec, runSummary(finished(2))).dragon).toBe(2);
+  });
+  it("a record with no tokens looks exactly as it did before v1.6", () => {
+    const rec = applyRun(blankRecord(), runSummary(finished(0, "win")));
+    expect("dragon" in rec).toBe(false);
+    expect(cleanRecord({ ...rec, dragon: -3 })).toEqual(rec);
+    const next = reduce(createGame(8), { type: "start", seed: 8, record: rec });
+    expect(next.dragon).toBeUndefined();
+  });
+  it("a thrown-away run can give its tokens back", () => {
+    expect(bankDragon(blankRecord(), 3).dragon).toBe(3);
+    expect(bankDragon(bankDragon(blankRecord(), 3), 1).dragon).toBe(4);
+  });
+  it("with carrying turned off, nothing is kept", () => {
+    withRules({ dragonCarry: false }, () => {
+      const rec = applyRun(blankRecord(), runSummary(finished(2)));
+      expect(rec.dragon).toBeUndefined();
+      expect(carriedDragon({ ...rec, dragon: 5 })).toBe(0);
+    });
   });
 });

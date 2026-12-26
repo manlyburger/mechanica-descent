@@ -9,7 +9,7 @@ import {
   type GameState,
   type Action,
 } from "./game/engine";
-import { applyRun, blankRecord, cleanRecord, runSummary, seedFromBest, type ServiceRecord } from "./game/record";
+import { applyRun, bankDragon, blankRecord, cleanRecord, dragonTaken, runSummary, seedFromBest, type ServiceRecord } from "./game/record";
 import { loadableRun } from "./game/savecode";
 import { Codes } from "./ui/Codes";
 import { Battle } from "./ui/Battle";
@@ -95,8 +95,10 @@ function App() {
 
   // A new run carries a read-only copy of the record and an id the record counts once.
   const dispatch = useCallback((a: Action) => {
-    if (a.type === "start") rawDispatch({ ...a, runId: a.runId ?? runId(a.seed ?? 1), record: recordRef.current });
-    else rawDispatch(a);
+    if (a.type === "start") {
+      rawDispatch({ ...a, runId: a.runId ?? runId(a.seed ?? 1), record: recordRef.current });
+      setRecord((r) => dragonTaken(r)); // v1.6: carried tokens leave the record with the new run
+    } else rawDispatch(a);
   }, []);
 
   useEffect(() => writeJson(RECORD_KEY, record), [record]);
@@ -164,6 +166,8 @@ function App() {
             setRecord(r);
           }}
           onRestore={() => {
+            // v1.6: the unfinished run thrown away gives its dragon tokens back to the record
+            if (aside && live && state.dragon?.tokens) setRecord((r) => bankDragon(r, state.dragon?.tokens));
             if (aside) rawDispatch({ type: "replace", state: aside });
             setAside(null);
           }}

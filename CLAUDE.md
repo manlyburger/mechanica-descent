@@ -5,7 +5,7 @@ Phone-first roguelike card game. TypeScript, React, Vite. This repository is pub
 ## Commands
 - Setup: `npm ci`
 - One suite: `npx vitest run brief1` (any part of a file name in `src/game/tests/`)
-- Full set (544 tests, about 2½ minutes): `npm test`
+- Full set (548 tests, about 2½ minutes): `npm test`
 - Type check and build: `npm run build`
 - Balance: `npm run sim`
 - Pictures, after a build: `python3 tools/look.py index.html title` (tablet, phone and phone-landscape, into `look/`; `--js` runs a step first)
@@ -19,7 +19,7 @@ Phone-first roguelike card game. TypeScript, React, Vite. This repository is pub
 
 ## Direction to hold
 - The heart of a run is "go deeper or get clean": an open-ended descent with Decon checkpoints.
-- RA-RE appears only through Jubey's Nightmare cards for now.
+- RA-RE appears only in special places for now: Jubey's Nightmare cards and his machine. Never in ordinary encounters.
 
 ## How to run a slice
 1. **Say the plan in a sentence or two, then build the whole slice.** Rules, models, interface, sound and tests together, in one pass. Give a short update when a major part starts or the plan changes.

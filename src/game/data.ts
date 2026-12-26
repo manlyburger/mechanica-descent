@@ -511,6 +511,7 @@ export const RULES = {
   dragonRampFrom: 9, // ...and from this room on...
   dragonRamp: 0.03, // ...the chance climbs this much a room
   dragonMax: 0.4,
+  dragonCarry: true, // v1.6: unspent tokens wait in the service record for the next run (on for now; a mode may turn it off)
   spinWake: 0.05, spinHoard: 0.09, spinPair: 0.31, // the rest of the spins are glints
   glintScrap: 3, glintRepair: 2, glintCash: 3,
   pairScrap: 7, pairRs: 1, pairThreat: 3, pairMadness: 2,

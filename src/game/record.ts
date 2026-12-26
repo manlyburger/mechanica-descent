@@ -50,6 +50,8 @@ export interface ServiceRecord {
   last: { clean: boolean; room: number; pick: LoadoutPick | null } | null;
   /** Run ids already applied, so a run counts once. */
   ids: string[];
+  /** v1.6: dragon tokens left unspent, waiting for the next run. Only present once there are any. */
+  dragon?: number;
 }
 
 export interface RunSummary {
@@ -64,6 +66,8 @@ export interface RunSummary {
   /** The guardian whose room the run ended in, if it ended there. */
   lostTo: string | null;
   pick: LoadoutPick | null;
+  /** v1.6: dragon tokens left unspent when the run ended. */
+  dragon?: number;
 }
 
 /** What a run keeps from the record it was started with. Read-only. */
@@ -111,6 +115,7 @@ export function cleanRecord(raw: unknown): ServiceRecord {
     guardians,
     last,
     ids: Array.isArray(r.ids) ? r.ids.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 40)).slice(-KEEP_IDS) : [],
+    ...(n(r.dragon) ? { dragon: n(r.dragon) } : {}),
   };
 }
 
@@ -130,6 +135,7 @@ export function runSummary(state: GameState): RunSummary {
     beaten: [...(state.lvl?.beaten ?? [])],
     lostTo,
     pick: state.meta?.pick ?? null,
+    ...(state.dragon?.tokens ? { dragon: state.dragon.tokens } : {}),
   };
 }
 
@@ -161,6 +167,27 @@ export function applyRun(rec: ServiceRecord, s: RunSummary | null | undefined): 
     x.last = "lost";
   }
   r.last = { clean: s.clean, room: s.room, pick: s.pick };
+  return bankDragon(r, s.dragon); // v1.6: unspent tokens wait for the next run
+}
+
+/** v1.6: tokens put back in the record: a finished run's, or an unfinished run's that is thrown away. */
+export function bankDragon(rec: ServiceRecord, tokens: number | undefined): ServiceRecord {
+  if (!RULES.dragonCarry || !n(tokens)) return rec;
+  const r = cleanRecord(rec);
+  r.dragon = (r.dragon ?? 0) + n(tokens);
+  return r;
+}
+
+/** v1.6: the tokens a new run takes in from the record. */
+export function carriedDragon(rec: ServiceRecord | null | undefined): number {
+  return RULES.dragonCarry ? cleanRecord(rec).dragon ?? 0 : 0;
+}
+
+/** v1.6: the record once a new run has taken its tokens in. */
+export function dragonTaken(rec: ServiceRecord): ServiceRecord {
+  if (!carriedDragon(rec)) return rec;
+  const r = cleanRecord(rec);
+  delete r.dragon;
   return r;
 }
 

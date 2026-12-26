@@ -47,7 +47,7 @@ Rules, numbers and card text live in `src/game/data.ts`. Every value the briefs 
 | `src/ui/Giants.tsx` | v1.6 the giants drawn across the enemy lane, and their arrival scenes |
 | `src/ui/Machine.tsx` | v1.6 RA-RE's machine, its reels, and the two jackpot scenes |
 | `src/ui/v16.css` | v1.6 styles for giant lanes, marks on your line, arrivals, the machine and the jackpots |
-| `src/game/tests/` | 544 tests: the briefs' scenarios, invariants under random play, save/reload |
+| `src/game/tests/` | 548 tests: the briefs' scenarios, invariants under random play, save/reload |
 
 ## What v1.6 adds
 
@@ -121,10 +121,11 @@ From MT 1.40, where it is the lesser plane creature, not the Hauler. MT's worst 
   - **DRAGON'S HOARD (9%, `spinHoard`):** +15 Scrap and a random rare card into your deck.
   - **A pair (31%, `spinPair`):** one of +7 Scrap, +1 RS, or the token back for another spin. If Jubey is badly hurt, a full repair can also come up. If you have Threat or Madness, Threat −3 and Madness −2 can also come up.
   - **A glint (55%):** one of +3 Scrap or +3 Cash. If Jubey is hurt, a 2-point repair can also come up; with Threat, Threat −1; with Madness, Madness −1. A glint never lands on something that would do nothing.
-- **The two jackpots each have their own full-screen scene,** both red and dragon-themed:
+- **The two jackpots each have their own full-screen scene,** both red and dragon-themed. The dragons stand for RA-RE's dragon mode:
   - **RA-RE WAKES:** two red eyes in the dark, then RA-RE's mask lunges out and splits. Red dragon wings open behind it and the screen goes up in fire.
   - **DRAGON'S HOARD:** a red dragon sweeps across trailing fire. It comes back to hang over the hoard, breathing fire, while coins and red scales pour down.
   A tap skips either one; with reduced motion they are shorter.
+- **Tokens carry between runs** (`dragonCarry`, on for now; Anthony wants this in at least one mode). Tokens left when a run ends wait in the service record, and the next run starts with them. An unfinished run thrown away by restoring a set-aside run gives its tokens back.
 - **The bot** feeds the machine whenever it holds a token.
 
 ### Readings I had to choose
@@ -137,13 +138,17 @@ From MT 1.40, where it is the lesser plane creature, not the Hauler. MT's worst 
 - **"Every spin at least slightly valuable":** the smallest pay is 3 Scrap or Cash, and the small pays only offer what helps you at that moment.
 - **The six-column lane** fits the giants into Descent's board. Deadstick has two burst chassis here, not MT's three, so that each can face one side.
 
+### Answered (Prompt 22)
+
+- **RA-RE has a dragon mode.** The jackpot dragons stand for it. Their look is a placeholder until there is art for that mode.
+- **The machine is another special place,** in line with the rule that RA-RE never appears in ordinary encounters. CLAUDE.md's direction line now says so.
+- **The giants' models are still being worked on,** so their names and art stay placeholders.
+- **Tokens carry between runs** in at least one mode, so carrying is on by default for now (`dragonCarry`).
+
 ### Open questions
 
-- Is RA-RE a dragon, or are the dragons only the machine's theme? The mask and the jackpot dragons are placeholders.
-- CLAUDE.md says RA-RE appears only through Jubey's Nightmare cards for now. His machine is a second place he appears. Should that line change, or should the machine be reached through a Nightmare card instead?
-- What are the Deadstick's real name and the Barger's final art? The names on the tiles and in the scenes follow MT, and MT marks Deadstick as a placeholder.
-- Should tokens carry between runs, like the service record?
 - Should giants open only after the service record shows a first clean run, or a first Decon?
+- What does RA-RE's dragon mode look like? The scenes use red placeholder dragons.
 - All the giants' lines (arrivals, log, part notes) and the paytable's lines are placeholders.
 
 ### Balance
@@ -188,7 +193,7 @@ At one Energy Jubey can only dodge, so the Batterer outlasts him and the other t
 
 ### Checked
 
-- **Tests:** 544 pass. The 34 new ones in `v16.test.ts` cover:
+- **Tests:** 548 pass. The 38 new ones in `v16.test.ts` cover:
   - **Giants in general:**
     - the layouts;
     - when giants may come, checked in real bot runs too: red halls only, room 4 on, never twice;
@@ -208,7 +213,8 @@ At one Energy Jubey can only dodge, so the Batterer outlasts him and the other t
     - the side dice leaving the run's RNG alone;
     - every spin paying across 300 spins;
     - both jackpots;
-    - the bot spinning.
+    - the bot spinning;
+    - tokens carried to the next run through the record, and not when carrying is off.
 - **`npm run build`** passes.
 - **Looked at in headless Chrome** at phone 390×844, tablet 1180×820 and phone on its side 844×390:
   - each arrival scene, at all three sizes;
@@ -1338,3 +1344,15 @@ Read as: v1.5 on a new branch from main (v1.4). Part one is the interface overha
 > Add Batterer, Barger and plane creature-themed nightmare card encounters, based on worst case scenarios you could encounter while fighting them in MT. Special animation for each when they show up. No normal room option.
 
 Read as: "Yes" updates the playable page to v1.5 (done). The rest is v1.6 on a new branch from v1.5. Rare is RA-RE. Barger is MT's second wreck giant, and the plane creature is MT's Deadstick. Each giant comes only as a Nightmare card in a red hall, never as a normal room.
+
+**Prompt 22 (2026-12-25)**, in reply to v1.6's open questions and "Want me to put v1.6 on the playable page so you can try the giants on the iPad?"
+
+> 1. The machine is another special place so it's in line with that rule of no ordinary encounters.
+> 2. He has a dragon mode.
+> 3. Still working on their models.
+> 4. In at least one mode, yes, so you can turn that on by default for now.
+>
+> Update the page
+> Create a stacked dungeon-style isometric map system, and fill it out with rooms chosen and unchosen as they're decided (unchosen darkened and faded, a later special ability can allow you to go back to them)
+
+Read as: the four lines answer v1.6's questions in order (RA-RE's machine and the Nightmare-card rule; whether RA-RE is a dragon; the giants' names and models; whether tokens carry between runs). "Update the page" puts v1.6 on the playable page. The map is v1.7.

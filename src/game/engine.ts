@@ -72,7 +72,7 @@ import { giantEligible, giantEnemyPhaseEnd, spawnGiant } from "./giants";
 import { canSpin, rollToken, spin } from "./dragon";
 import type { GiantKind } from "./state";
 
-import { isPack, runMeta } from "./record";
+import { carriedDragon, isPack, runMeta } from "./record";
 export { SAVE_VERSION, createGame } from "./state";
 export * as REC from "./record";
 export { GEAR, gearLine, discoveryChance } from "./gear";
@@ -865,6 +865,12 @@ export function reduce(prev: GameState, action: Action): GameState {
     initRoster(fresh);
     fresh.phase = "loadout";
     log(fresh, "Pick one thing to carry in.");
+    // v1.6: tokens left from an earlier run come along
+    const carried = carriedDragon(action.record);
+    if (carried) {
+      fresh.dragon = { tokens: carried, spins: 0, found: carried };
+      log(fresh, `${carried} DRAGON TOKEN${carried > 1 ? "S" : ""} from your last run still in your pocket.`);
+    }
     return fresh;
   }
   const state: GameState = structuredClone(prev);

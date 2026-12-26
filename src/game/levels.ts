@@ -10,6 +10,7 @@
 // pick for Anthony to rename or replace. The numbers are in RULES and in
 // each LevelDef.
 
+import { grantRelic } from "./content19";
 import { RULES, label, type UnitKind } from "./data";
 import { addContamination, addScrap, deal, freeEnemySlot, living, log, pick, spawn } from "./core";
 import type { GameState, Unit } from "./state";
@@ -281,6 +282,7 @@ export function settleGuardian(state: GameState) {
   state.lvl.beaten.push(lv.guardian.title);
   addScrap(state, RULES.guardianScrap, `${lv.guardian.title}'s core`);
   log(state, `${lv.guardian.title} is down. The way to the Decon Bay is open. Something rare is in its locker.`);
+  grantRelic(state, `from ${lv.guardian.title}'s locker`); // v1.9
 }
 
 /** Text for the route screen's level strip. */

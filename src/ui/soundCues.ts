@@ -24,7 +24,8 @@ export function cues(p: GameState, s: GameState) {
     else if (hpSum(s, "enemy") < hpSum(p, "enemy")) sfx("hit");
     if (s.turn > p.turn) setTimeout(() => sfx("turn"), 120);
   }
-  if (s.phase === "reward" && p.phase !== "reward") sfx("reward");
+  if (s.phase === "reward" && p.phase !== "reward") sfx(s.relicNew ? "relic" : "reward");
+  if ((s.upgrades ?? 0) > (p.upgrades ?? 0)) sfx("anvil"); // v1.9
   if (s.phase === "decon" && p.phase !== "decon") sfx("decon");
   const spins = s.dragon?.spins ?? 0;
   if (spins > (p.dragon?.spins ?? 0)) {

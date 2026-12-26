@@ -1,5 +1,6 @@
 // Playing cards and issuing commands to units.
 
+import { costOf, upKind } from "./content19";
 import { gainReturns } from "./content18";
 import { canShift, shift } from "./parts";
 import { burstCore, burstCoreReady } from "./giants";
@@ -84,7 +85,7 @@ export function whyNot(state: GameState, card: CardInst): string | null {
   const def = CARDS[card.id];
   if (state.phase !== "player") return "not your turn";
   if (def.unplayable) return "unplayable";
-  if (!canPayEnergy(state, def.cost, !!def.tech)) return "not enough Energy";
+  if (!canPayEnergy(state, costOf(card), !!def.tech)) return "not enough Energy";
   if ((def.scrap ?? 0) > state.scrap) return "not enough Scrap";
   if (def.needsWreck && !state.wrecks.length) return "no wreck";
   if (def.deploys && freeFriendSlot(state) < 0) return "lane full";
@@ -166,7 +167,7 @@ export function playCard(state: GameState, cardUid: string, targetId?: string, s
     }
   }
 
-  payEnergy(state, def.cost, !!def.tech);
+  payEnergy(state, costOf(card), !!def.tech);
   state.scrap -= def.scrap ?? 0;
   state.hand.splice(idx, 1);
   state.tally.cards += 1;
@@ -183,6 +184,7 @@ export function playCard(state: GameState, cardUid: string, targetId?: string, s
 
   // v1.5: the MT set resolves in mt.ts; the card in play lets damage see Triangulate, Nail Feet and Double Commit.
   state.cardInPlay = card.id;
+  state.cardUp = card.up ? upKind(card.id) : undefined; // v1.9
   state.playSeq = (state.playSeq ?? 0) + 1; // v1.6: one card's hits on a giant's body count once per way in
   const mtKeep: Keep | undefined = mtPlay(state, card, def, target, slot);
   if (mtKeep) keep = mtKeep;
@@ -436,7 +438,9 @@ export function playCard(state: GameState, cardUid: string, targetId?: string, s
       break;
   }
 
+  if (state.cardUp === "draw") drawCards(state, 1); // v1.9
   state.cardInPlay = undefined;
+  state.cardUp = undefined;
   if (def.cats.includes("Attack") && state.mt && state.mt.commit === state.turn) state.mt.commit = -1; // Double Commit spent
   if (card.temp) keep = keep === "placed" ? "placed" : "gone"; // a borrowed or generated card never joins the deck
   if (keep === "discard") state.discard.push(card);

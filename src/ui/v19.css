@@ -1,0 +1,11 @@
+/* v1.9: upgraded cards, the Tech Stop's bench, relics. */
+.card.up { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent), 0 0 10px color-mix(in srgb, var(--accent) 18%, transparent); }
+.cplus { margin-left: 2px; color: var(--accent); font-weight: 800; }
+.cost.cheap { color: var(--ok); }
+.cup { display: block; margin-top: 3px; font-style: normal; font-weight: 700; color: var(--accent); }
+.benchrow { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.gear .relic { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.relicnew { display: flex; gap: 12px; align-items: center; margin: 4px 0 12px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); background: radial-gradient(ellipse 60% 120% at 0% 50%, rgba(var(--accent-rgb), 0.18), transparent 70%), var(--plate); animation: rise 0.25s both; }
+.relicnew .relicgem { font-size: 34px; line-height: 1; color: var(--accent); text-shadow: 0 0 14px rgba(var(--accent-rgb), 0.7); }
+.relicnew b { font-size: calc(17px * var(--fs)); }
+.relicnew p { margin: 2px 0 0; font-size: calc(13px * var(--fs)); color: var(--muted); }

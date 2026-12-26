@@ -531,7 +531,12 @@ export const RULES = {
   hallHazardRed: 0.12, // a red hall's extra chance
   cacheScrap: 3,
   // v1.8: going back to a missed hall (TENTATIVE)
-  returnRedExtra: 1, // a red hall gone back to adds this many basic mechs // v1.6: unspent tokens wait in the service record for the next run (on for now; a mode may turn it off)
+  returnRedExtra: 1,
+  // v1.9: card upgrades at the Tech Stop (TENTATIVE)
+  upDmg: 1,
+  upBlock: 2,
+  upScrap: 4, // the first upgrade of a run
+  upScrapStep: 1, // each one after costs this much more // a red hall gone back to adds this many basic mechs // v1.6: unspent tokens wait in the service record for the next run (on for now; a mode may turn it off)
   spinWake: 0.05, spinHoard: 0.09, spinPair: 0.31, // the rest of the spins are glints
   glintScrap: 3, glintRepair: 2, glintCash: 3,
   pairScrap: 7, pairRs: 1, pairThreat: 3, pairMadness: 2,

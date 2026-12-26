@@ -30,6 +30,7 @@ import "./App.css";
 import "./ui/v16.css";
 import "./ui/v17.css";
 import "./ui/v18.css";
+import "./ui/v19.css";
 import { useSound } from "./ui/soundCues";
 import { MapOverlay } from "./ui/DungeonMap";
 const KEY = "mechanica-descent-v11";

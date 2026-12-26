@@ -1,6 +1,7 @@
 // Pure, deterministic game engine. No DOM, no React, no Math.random.
 // reduce(state, action) -> new state. Same seed + same actions = same run.
 
+import { canUpgrade, hasRelic, relicFightStart, relicFightWon, relicRoomStart, upgradeCard, upgradeOffer } from "./content19";
 import {
   CARDS,
   ENERGY_UP,
@@ -174,6 +175,8 @@ function startRoom(state: GameState) {
   levelRoomStart(state);
   state.nextPack = rollPack(state);
   rollHalls(state); // v1.8: a hazard in either hall, shown before you choose (side dice)
+  state.relicNew = undefined;
+  relicRoomStart(state); // v1.9
   state.teamEpisode = enterRoom(state);
   pilotsRoomStart(state);
   buddyRoomStart(state);
@@ -471,6 +474,7 @@ function beginFight(state: GameState) {
   resetFightState(state);
   levelFightStart(state);
   hallFightStart(state); // v1.8
+  relicFightStart(state); // v1.9
   openTurnOne(state);
 }
 
@@ -495,6 +499,7 @@ function startRevisit(state: GameState, room: number) {
   resetFightState(state);
   levelFightStart(state);
   hallFightStart(state);
+  relicFightStart(state);
   openTurnOne(state);
 }
 
@@ -560,7 +565,7 @@ function isOver(state: GameState): boolean {
 function beginPlayerTurn(state: GameState) {
   state.phase = "player";
   state.turn += 1;
-  state.energy = state.energyCap + state.bonusEnergy;
+  state.energy = state.energyCap + state.bonusEnergy + (state.turn === 1 && hasRelic(state, "capacitor") ? 1 : 0); // v1.9: Spare Capacitor
   if (state.towDebt > 0 && state.turn === 1) {
     state.energy = Math.max(0, state.energy - state.towDebt);
     log(state, `Towing cost you ${state.towDebt} Energy this turn.`);
@@ -767,6 +772,7 @@ function finishRoom(state: GameState) {
 function toReward(state: GameState) {
   state.wrecks = [];
   hallCleared(state); // v1.8
+  relicFightWon(state); // v1.9
   mapFightEnd(state); // v1.7: how a giant or guardian fight ended, before the giant is cleared away
   // v1.6: RA-RE's dragon tokens. A giant that fell here makes one likelier. Rolled off to the side of the run's RNG.
   rollToken(state, state.giant?.fell ? RULES.giantTokenBonus : 0);
@@ -810,6 +816,7 @@ function afterReward(state: GameState) {
 
 function toTech(state: GameState) {
   state.phase = "tech";
+  state.upStop = undefined; // v1.9: the bench is free again
   rollShop(state);
   rollRigOffer(state);
   if (state.intel.cache > 0) addScrap(state, state.intel.cache, "The parts locker your records pointed to");
@@ -1110,6 +1117,9 @@ export function reduce(prev: GameState, action: Action): GameState {
     case "revisit": // v1.8: back through a hall you passed by
       startRevisit(state, action.room);
       break;
+    case "upgrade": // v1.9: the Tech Stop's bench
+      upgradeCard(state, action.uid);
+      break;
     case "scan": {
       if (state.phase !== "player" || state.scanned || state.tap || !canPayEnergy(state, 1, false)) break;
       payEnergy(state, 1, false);
@@ -1260,6 +1270,7 @@ export function legalActions(state: GameState): Action[] {
       const h = HP_UP.find((x) => x.rank === state.hpUpRank + 1);
       if (e && state.scrap >= e.scrap && state.rs >= e.rs) out.push({ type: "buyEnergy" });
       if (h && state.scrap >= h.scrap) out.push({ type: "buyHp" });
+      if (upgradeOffer(state)) for (const c of state.deck) if (canUpgrade(c)) out.push({ type: "upgrade", uid: c.uid }); // v1.9
       if (j && j.hp < j.maxHp && state.scrap >= RULES.patchScrap) out.push({ type: "patch" });
       if (j && j.hp < j.maxHp && state.cash >= RULES.repairCash) out.push({ type: "repair" });
       if (state.scrap >= RULES.variantScrap) {

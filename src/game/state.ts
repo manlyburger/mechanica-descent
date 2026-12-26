@@ -498,6 +498,8 @@ export interface GameState {
   giantsSeen?: GiantKind[];
   /** v1.6: RA-RE's dragon tokens and his machine. Absent until the first token turns up. */
   dragon?: DragonState;
+  /** v1.7: the dungeon map, one entry per room reached, oldest first. Absent in saves from before v1.7. */
+  map?: MapRoom[];
   /** Pilots alive inside wedged wrecks, waiting for someone to cut them out. */
   pinned: { pilot: string; role: UnitKind }[];
   /** Restrained enemies to deal with now that the fight is over. */
@@ -797,4 +799,30 @@ export interface DragonState {
   spins: number;
   found: number;
   last?: SpinResult;
+}
+
+/** v1.7: what the map says happened in the hall you took. */
+export type MapNoteKind = "event" | "nm" | "fight" | "giant" | "riflemen" | "guardian";
+export interface MapNote {
+  k: MapNoteKind;
+  /** What to call it: an event's title, a giant's name, the pack you fought. */
+  t: string;
+  /** How a giant or guardian fight ended. */
+  x?: "fell" | "left" | "beaten";
+}
+
+/** v1.7: one room on the map. Both of its halls were offered; `took` is the one you went through. */
+export interface MapRoom {
+  room: number;
+  level: number;
+  guardian?: boolean;
+  /** The hall taken. Missing while you are still choosing. */
+  took?: "normal" | "red";
+  /** The pack waiting behind both halls when you chose (a red hall adds to it). Kept so a later ability can send you back. */
+  pack?: UnitKind[];
+  notes?: MapNote[];
+  /** What came after the room: a Tech Stop, or the Decon Bay's choice. */
+  after?: "tech" | "deeper" | "clean";
+  /** Jubey fell in this room. */
+  fell?: boolean;
 }

@@ -9,8 +9,25 @@ import {
 
 import { pct, type Dispatch } from "./shared";
 import { levelStrip } from "../game/levels";
+import { useEffect, useRef, useState } from "react";
+import { DungeonMap } from "./DungeonMap";
+import { Icon } from "./Icons";
 
-export function Route({ state, dispatch }: { state: GameState; dispatch: Dispatch }) {
+export function Route({ state, dispatch, calm, onMap }: { state: GameState; dispatch: Dispatch; calm?: boolean; onMap?: () => void }) {
+  // v1.7: a choice shows on the map for a moment (taken hall lit, the other fading) before the hall opens.
+  const [choosing, setChoosing] = useState<boolean | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => setChoosing(null), [state.room]);
+  const choose = (risky: boolean) => {
+    if (choosing !== null) return;
+    if (calm) {
+      dispatch({ type: "pickPath", risky });
+      return;
+    }
+    setChoosing(risky);
+    timer.current = window.setTimeout(() => dispatch({ type: "pickPath", risky }), 480);
+  };
   const d = depthFor(state.room);
   const odds = riskyOdds(state.room);
   const drones = Math.min(RULES.threatDroneMax, Math.floor(state.threat / RULES.threatPerDrone));
@@ -22,17 +39,19 @@ export function Route({ state, dispatch }: { state: GameState; dispatch: Dispatc
   // still picks up the panel border and shows as a blank box.
   const nmOps = (["vent", "abandon", "reorient", "purge"] as const).filter((op) => !NM.nmOpBlock(state, op));
   return (
-    <section className="panel">
+    <section className="panel route">
       <h2>Room {state.room}. Pick a path.</h2>
+      <div className="route-map">
+        <DungeonMap state={state} mode="route" choosing={choosing} onPick={choose} />
+        {onMap && (
+          <button className="mapbtn" onClick={onMap} aria-label="Open the whole map">
+            <Icon name="map" size={12} />
+            Map
+          </button>
+        )}
+      </div>
       <div className="levelstrip">
         <div className="lvtitle">{lv.title}</div>
-        <div className="lvpips" aria-label="rooms on this level">
-          {lv.pips.map((p) => (
-            <span key={p.room} className={`lvpip ${p.kind}`} title={`Room ${p.room}`}>
-              {p.kind === "guardian" ? "◆" : p.kind === "done" ? "■" : p.kind === "here" ? "▣" : "□"}
-            </span>
-          ))}
-        </div>
         <p className="muted">{lv.hazard}</p>
         <p className="muted">{lv.next}</p>
       </div>
@@ -73,11 +92,11 @@ export function Route({ state, dispatch }: { state: GameState; dispatch: Dispatc
         {toDecon > 1 ? "s" : ""}.
       </p>
       <div className="col">
-        <button className="btn" onClick={() => dispatch({ type: "pickPath", risky: false })}>
+        <button className={`btn${choosing === false ? " picked" : ""}`} disabled={choosing !== null} onClick={() => choose(false)}>
           Normal hall
           <small>Standard pack. No extra pay.</small>
         </button>
-        <button className="btn danger" onClick={() => dispatch({ type: "pickPath", risky: true })}>
+        <button className={`btn danger${choosing === true ? " picked" : ""}`} disabled={choosing !== null} onClick={() => choose(true)}>
           Risky red hall
           <small>
             Pays +{RULES.riskyClearScrap} Scrap and double RS odds. A Drone shadows you. Crazy {pct(odds.crazy)} · Nightmare{" "}

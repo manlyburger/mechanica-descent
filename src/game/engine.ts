@@ -61,7 +61,8 @@ import { PR } from "./pilots-data";
 import { eventView, openEvent, openHallway, openPatient, openRemembers, openYard, resolveEvent, rollChoice, type Flow } from "./events";
 import { SAVE_VERSION as SAVE_VERSION_, createGame, type Action, type GameState, type Unit } from "./state";
 import { magazine, makeGear, prepEnemies, prepEnemy, rescan } from "./gear";
-import { buddyRoomStart, collectPods, openRecoveryScreen, recoveryAvailable, resolveCapsule, settleBuddy } from "./recovery";
+import { buddyRoomStart, collectPods, isRecovery, openRecoveryScreen, recoveryAvailable, resolveCapsule, settleBuddy } from "./recovery";
+import { mapAfter, mapFightEnd } from "./map";
 import { onPickPath, resolveStalkers, spawnStalker, stalker, stalkersRoomStart, createStalker } from "./stalkers";
 import { migrateObservation } from "./pilots";
 import { mtAfterPlan, mtEnemyPhaseEnd, mtTurnStart, newMt } from "./mt";
@@ -736,6 +737,7 @@ function finishRoom(state: GameState) {
 
 function toReward(state: GameState) {
   state.wrecks = [];
+  mapFightEnd(state); // v1.7: how a giant or guardian fight ended, before the giant is cleared away
   // v1.6: RA-RE's dragon tokens. A giant that fell here makes one likelier. Rolled off to the side of the run's RNG.
   rollToken(state, state.giant?.fell ? RULES.giantTokenBonus : 0);
   state.giant = undefined;
@@ -1082,7 +1084,14 @@ export function reduce(prev: GameState, action: Action): GameState {
       applyQa(state, action.cmd, action.n, action.s);
       break;
   }
+  mapAfter(prev, state, action, mapEventTitle); // v1.7: the dungeon map writes down what this action decided
   return state;
+}
+
+/** v1.7: an event's title for the map, read from a copy so the live state is never touched. Recovery screens are not rooms. */
+function mapEventTitle(s: GameState): string | null {
+  if (!s.event || isRecovery(s.event.id)) return null;
+  return eventView(structuredClone(s))?.title || null;
 }
 
 // ---------- saves ----------

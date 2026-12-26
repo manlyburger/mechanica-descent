@@ -63,6 +63,7 @@ import { SAVE_VERSION as SAVE_VERSION_, createGame, type Action, type GameState,
 import { magazine, makeGear, prepEnemies, prepEnemy, rescan } from "./gear";
 import { buddyRoomStart, collectPods, isRecovery, openRecoveryScreen, recoveryAvailable, resolveCapsule, settleBuddy } from "./recovery";
 import { mapAfter, mapFightEnd } from "./map";
+import { canRevisit, champions, champTurnEnd, hallCleared, hallFightStart, missedHalls, placeRevisit, returnsLeft, revisitPack, rollHalls } from "./content18";
 import { onPickPath, resolveStalkers, spawnStalker, stalker, stalkersRoomStart, createStalker } from "./stalkers";
 import { migrateObservation } from "./pilots";
 import { mtAfterPlan, mtEnemyPhaseEnd, mtTurnStart, newMt } from "./mt";
@@ -172,6 +173,7 @@ function startRoom(state: GameState) {
   state.energy = state.energyCap;
   levelRoomStart(state);
   state.nextPack = rollPack(state);
+  rollHalls(state); // v1.8: a hazard in either hall, shown before you choose (side dice)
   state.teamEpisode = enterRoom(state);
   pilotsRoomStart(state);
   buddyRoomStart(state);
@@ -315,6 +317,7 @@ function spawnPack(state: GameState) {
         else placed.push(spawn(state, k, "enemy", slot));
       }
       if (placed.length) log(state, `It is not alone. Pack mechs hold the room with it: ${placed.map((f) => label(f.kind).replace(/ Mech$/, "")).join(", ")}.`);
+      champions(state, placed); // v1.8
     }
     for (let i = 0; i < state.pendingInfested; i++) state.queue.push("infested");
   } else if (chance(state, nightP)) {
@@ -341,6 +344,7 @@ function spawnPack(state: GameState) {
       placed.push(spawn(state, k, "enemy", slot, { crazy: crazy && k !== "infested" }));
     }
     logPack(state, placed);
+    champions(state, placed); // v1.8
   }
   for (const k of extra) {
     const slot = freeEnemySlot(state);
@@ -466,6 +470,31 @@ function beginFight(state: GameState) {
   spawnPack(state);
   resetFightState(state);
   levelFightStart(state);
+  hallFightStart(state); // v1.8
+  openTurnOne(state);
+}
+
+/** v1.8: back through a hall you passed by. The room's own choice waits after the reward. */
+function startRevisit(state: GameState, room: number) {
+  if (!canRevisit(state, room)) return;
+  const v = revisitPack(state, room);
+  if (!v) return;
+  state.turn = 0;
+  state.units = state.units.filter((u) => u.side === "friendly" && u.hp > 0);
+  state.wrecks = [];
+  state.queue = [];
+  state.pendingInfested = 0;
+  state.extension = false;
+  state.energy = state.energyCap;
+  state.pathRisky = v.risky;
+  state.hallHazard = v.hazard;
+  state.lvl.guardianRoom = false;
+  const placed = placeRevisit(state, v.kinds, v.risky);
+  champions(state, placed);
+  for (const u of living(state, "enemy")) if (is(u, "melee") && u.prox === undefined) u.prox = UNITS[u.kind].startProx ?? 0;
+  resetFightState(state);
+  levelFightStart(state);
+  hallFightStart(state);
   openTurnOne(state);
 }
 
@@ -737,6 +766,7 @@ function finishRoom(state: GameState) {
 
 function toReward(state: GameState) {
   state.wrecks = [];
+  hallCleared(state); // v1.8
   mapFightEnd(state); // v1.7: how a giant or guardian fight ended, before the giant is cleared away
   // v1.6: RA-RE's dragon tokens. A giant that fell here makes one likelier. Rolled off to the side of the run's RNG.
   rollToken(state, state.giant?.fell ? RULES.giantTokenBonus : 0);
@@ -763,6 +793,15 @@ function toReward(state: GameState) {
 
 function afterReward(state: GameState) {
   state.rewardShown = [];
+  if (state.revisit) {
+    // v1.8: the room's own two halls are still waiting
+    state.revisit = undefined;
+    state.hallHazard = undefined;
+    state.pathRisky = false;
+    state.phase = "route";
+    log(state, `Back at room ${state.room}. Its two halls are still there.`);
+    return;
+  }
   if (state.room % RULES.deconEvery === 0) {
     state.phase = "decon";
     log(state, "Decon Bay. Gold light under the door.");
@@ -815,6 +854,7 @@ function endTurn(state: GameState) {
   if (isOver(state)) return;
   mtEnemyPhaseEnd(state); // v1.5: pins wear down, the watch stands down
   giantEnemyPhaseEnd(state); // v1.6: stuns on a giant's parts wear off; one that has had long enough leaves
+  champTurnEnd(state); // v1.8: Patched elites mend
   tickScram(state);
   if (isOver(state)) return;
   arrive(state);
@@ -919,6 +959,7 @@ export function reduce(prev: GameState, action: Action): GameState {
       state.nm.streak = action.risky ? state.nm.streak + 1 : 0;
       onPickPath(state, action.risky);
       log(state, action.risky ? "Risky red hall." : "Normal hall.");
+      state.hallHazard = state.halls?.[action.risky ? "red" : "normal"]; // v1.8
       continueHall(state);
       break;
     case "event":
@@ -1066,6 +1107,9 @@ export function reduce(prev: GameState, action: Action): GameState {
     case "spin": // v1.6: RA-RE's machine
       spin(state);
       break;
+    case "revisit": // v1.8: back through a hall you passed by
+      startRevisit(state, action.room);
+      break;
     case "scan": {
       if (state.phase !== "player" || state.scanned || state.tap || !canPayEnergy(state, 1, false)) break;
       payEnergy(state, 1, false);
@@ -1169,6 +1213,7 @@ export function legalActions(state: GameState): Action[] {
     case "route":
       out.push({ type: "pickPath", risky: false }, { type: "pickPath", risky: true });
       if (canSpin(state)) out.push({ type: "spin" });
+      if (returnsLeft(state) > 0) for (const m of missedHalls(state)) out.push({ type: "revisit", room: m.room }); // v1.8
       break;
     case "event":
       for (const o of eventView(state)?.options ?? []) if (o.enabled) out.push({ type: "event", option: o.id });

@@ -7,7 +7,8 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactEle
 import { RULES } from "../game/data";
 import { levelFor } from "../game/levels";
 import { packText } from "../game/map";
-import type { GameState, MapNote, MapRoom } from "../game/state";
+import type { GameState, HallHazard, MapNote, MapRoom } from "../game/state";
+import { HAZARD_ICON, HAZARD_NAME, HAZARD_TEXT } from "../game/content18";
 import { Icon, ICON_PATHS } from "./Icons";
 
 type Pt = { x: number; y: number };
@@ -37,7 +38,7 @@ const at = (f: Floor, p: number, l: number) => add(add(f.O, f.P, p), f.L, l);
 const hallAt = (f: Floor, k: number, lane: number) => at(f, k * STEP, lane * LANE);
 const midAt = (f: Floor, k: number) => at(f, k * STEP, LANE / 2);
 
-type Tone = "normal" | "red" | "gold" | "teal";
+type Tone = "normal" | "red" | "gold" | "teal" | "wrong";
 type St = "lit" | "here" | "off" | "pend" | "fog" | "unk";
 interface Tile {
   id: string;
@@ -51,6 +52,8 @@ interface Tile {
   num?: string;
   label?: string;
   pickRisky?: boolean;
+  hz?: HallHazard; // v1.8: the hazard this hall carried
+  back?: boolean; // v1.8: a hall you passed by, then came back to
   info?: { title: string; sub: string; lines: string[] };
   fresh?: boolean;
 }
@@ -58,7 +61,7 @@ interface Path {
   id: string;
   a: Pt;
   b: Pt;
-  st: "lit" | "off" | "pend" | "fog";
+  st: "lit" | "off" | "pend" | "fog" | "back" | "wrong";
 }
 
 const NOTE_TEXT = (n: MapNote) =>
@@ -132,24 +135,32 @@ export function buildMap(state: GameState, mode: "full" | "route", choosing: boo
     for (let k = 0; k < n; k++) {
       const room = f.first + k;
       const r = map.find((m) => m.room === room);
-      const pendingRoom = room === cur && phase === "route";
+      const pendingRoom = room === cur && (phase === "route" || !!state.revisit);
       const took: "normal" | "red" | undefined = pendingRoom ? (choosing === null ? undefined : choosing ? "red" : "normal") : r?.took;
       const future = room > cur;
       const pend = pendingRoom && choosing === null;
-      const here = room === cur && (inRoom || phase === "dead" || (pendingRoom && choosing !== null));
+      const here = room === cur && !state.revisit && (inRoom || phase === "dead" || (pendingRoom && choosing !== null));
       const guardianRoom = k === n - 1;
       const g = r ? glyphFor(r) : {};
       for (const lane of [0, 1] as const) {
         const red = lane === 1;
         const hall = red ? "red" : "normal";
         const c = hallAt(f, k, lane);
-        const st: St = future ? "fog" : pend ? "pend" : took ? (took === hall ? (here ? "here" : "lit") : "off") : "unk";
-        const mine = took === hall;
+        const backHere = !!r?.back && took !== undefined && took !== hall; // v1.8: you came back to this one
+        const backNow = backHere && state.revisit?.room === room;
+        const st: St = future ? "fog" : pend ? "pend" : took ? (took === hall ? (here ? "here" : "lit") : backNow ? "here" : backHere ? "lit" : "off") : "unk";
+        const mine = took === hall || backHere;
+        const hz = r?.hz?.[hall] ?? (pendingRoom ? state.halls?.[hall] : undefined);
+        const bg = backHere ? glyphFor({ ...r!, notes: r!.back!.notes, fell: r!.back!.fell }) : g;
         const name = red ? "Red hall" : "Normal hall";
         const lines: string[] = [];
-        if (st === "lit" || st === "here") {
+        if (backHere) {
+          lines.push(r!.back!.fell ? "You came back to it later. Jubey fell here." : backNow ? "You came back to it. You are here." : "You passed it by, then came back to it.");
+          for (const nt of r!.back!.notes ?? []) lines.push(NOTE_TEXT(nt));
+        } else if (st === "lit" || st === "here") {
           lines.push(r?.fell ? "You went this way. Jubey fell here." : here && !r?.notes?.length ? "You are here." : "You went this way.");
           for (const nt of r?.notes ?? []) lines.push(NOTE_TEXT(nt));
+          if (r?.wh?.length) lines.push(`A Wrong Hallway off it: ${r.wh.join(", ")}.`);
           if (r?.after === "tech") lines.push("Then a Tech Stop.");
           if (r?.after === "deeper") lines.push("Then the Decon Bay, and deeper.");
           if (r?.after === "clean") lines.push("Then the Decon Bay, and out clean.");
@@ -158,6 +169,7 @@ export function buildMap(state: GameState, mode: "full" | "route", choosing: boo
           if (r?.pack?.length) lines.push(`Waiting behind both halls: ${packText(r.pack)}${red ? ", and a red hall's extras" : ""}.`);
         } else if (st === "pend") lines.push(red ? "More pay, and something may follow you in." : "The standard pack.", "Tap to take it.");
         else if (st === "unk") lines.push("Not recorded: this run began before the map.");
+        if (hz) lines.push(`Hazard: ${HAZARD_NAME[hz]}. ${HAZARD_TEXT[hz]}`);
         T.push({
           id: `h-${room}-${lane}`,
           c,
@@ -165,15 +177,29 @@ export function buildMap(state: GameState, mode: "full" | "route", choosing: boo
           tone: red ? "red" : "normal",
           st,
           door,
-          glyph: (st === "lit" || st === "here") && mine ? g.g : undefined,
-          glyphTone: g.tone,
+          glyph: (st === "lit" || st === "here") && mine ? (backHere ? (bg.g ?? "back") : g.g) : st === "pend" && hz ? HAZARD_ICON[hz] : undefined,
+          glyphTone: st === "pend" && hz ? (hz === "cache" ? "var(--accent)" : "var(--hazard)") : backHere ? (bg.tone ?? "var(--accent)") : g.tone,
+          hz,
+          back: backHere,
           num: (st === "lit" || st === "here") && mine ? String(room) : st === "pend" ? (red ? "RED" : "NORMAL") : undefined,
           label: st === "fog" && lane === 0 && guardianRoom ? levelFor(room).guardian.title : undefined,
           pickRisky: st === "pend" ? red : undefined,
           fresh: pendingRoom,
           info: { title: `Room ${room} · ${name}`, sub: `Level ${f.level}: ${f.title}${guardianRoom ? ` · guardian ${levelFor(room).guardian.title}` : ""}`, lines },
         });
-        if (!future) Pa.push({ id: `p-${room}-${lane}`, a: from, b: c, st: st === "pend" ? "pend" : st === "lit" || st === "here" ? "lit" : "off" });
+        if (!future) Pa.push({ id: `p-${room}-${lane}`, a: from, b: c, st: st === "pend" ? "pend" : backHere ? "back" : st === "lit" || st === "here" ? "lit" : "off" });
+        // v1.8: a Wrong Hallway's rooms branch off the hall you took, out past the floor's edge
+        if (took === hall && r?.wh?.length && !future) {
+          const out = lane === 0 ? -1 : 1;
+          let prevB = c;
+          r.wh.forEach((t, j) => {
+            // the red hall's side faces you: its annex drops below the floor's edge, clear of the level's name
+            const bc = add(at(f, k * STEP, lane * LANE + out * (1.15 + 0.78 * j)), { x: 0, y: lane === 1 ? 42 : 0 });
+            Pa.push({ id: `w-${room}-${j}`, a: prevB, b: bc, st: "wrong" });
+            T.push({ id: `wh-${room}-${j}`, c: bc, h: 0.33, tone: "wrong", st: "lit", door, info: { title: t, sub: `A Wrong Hallway off room ${room}`, lines: ["A corridor that should be a wall."] } });
+            prevB = bc;
+          });
+        }
       }
       if (future || !took) {
         if (future) Pa.push({ id: `f-${room}`, a: from, b: midAt(f, k + 0.5), st: "fog" });
@@ -216,7 +242,12 @@ export function buildMap(state: GameState, mode: "full" | "route", choosing: boo
     if (f.level === curLevel) {
       const k = cur - f.first;
       const r = map.find((m) => m.room === cur);
-      if (phase === "route") marker = choosing !== null ? hallAt(f, k, choosing ? 1 : 0) : k === 0 ? midAt(f, -0.6) : midAt(f, k - 0.34);
+      if (state.revisit) {
+        // v1.8: back in a hall you passed by, maybe on a floor above
+        const rv = state.revisit;
+        const rf = floors.find((x) => rv.room >= x.first && rv.room < x.first + n);
+        if (rf) marker = hallAt(rf, rv.room - rf.first, rv.risky ? 1 : 0);
+      } else if (phase === "route") marker = choosing !== null ? hallAt(f, k, choosing ? 1 : 0) : k === 0 ? midAt(f, -0.6) : midAt(f, k - 0.34);
       else if (phase === "tech") marker = midAt(f, k + 0.5);
       else if (deconHere) marker = decon;
       else if (r?.took && phase !== "dead") marker = hallAt(f, k, r.took === "red" ? 1 : 0); // where Jubey fell, the skull says it
@@ -313,7 +344,7 @@ function RoomTile({ t, selected, onTap }: { t: Tile; selected: boolean; onTap?: 
   const mid = (a: Pt, b: Pt) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
   const seams = `M${pts(mid(top, left))}L${pts(mid(bottom, right))}M${pts(mid(top, right))}L${pts(mid(bottom, left))}`;
   const panels = `M${pts(mid(left, top))}L${pts(mid(up(left), up(top)))}M${pts(mid(top, right))}L${pts(mid(up(top), up(right)))}`;
-  const cls = `mp-tile t-${t.tone} s-${t.st}${selected ? " sel" : ""}${tap ? " tap" : ""}${t.fresh ? " fresh" : ""}`;
+  const cls = `mp-tile t-${t.tone} s-${t.st}${selected ? " sel" : ""}${tap ? " tap" : ""}${t.fresh ? " fresh" : ""}${t.back ? " back" : ""}`;
   if (t.st === "fog") {
     return (
       <g className={cls}>
@@ -340,7 +371,13 @@ function RoomTile({ t, selected, onTap }: { t: Tile; selected: boolean; onTap?: 
         <polygon points={pts(top, right, bottom, left)} className="mp-glow" />
       </g>
       {(selected || t.st === "pend") && <polygon points={pts(top, right, bottom, left)} className="mp-out" />}
-      {t.st === "off" && !selected && walls && <polyline points={pts(left, bottom, right, up(right), up(top), up(left), left)} className="mp-ghost" />}
+      {(t.st === "off" || t.back) && !selected && walls && <polyline points={pts(left, bottom, right, up(right), up(top), up(left), left)} className={`mp-ghost${t.back ? " back" : ""}`} />}
+      {t.hz && t.st !== "pend" && t.h >= 0.4 && (
+        <g className={`mp-hz${t.hz === "cache" ? " good" : ""}`}>
+          <circle cx={c.x + TW * h * 0.52} cy={c.y + 2} r={6} className="mp-hzbg" />
+          <Glyph name={HAZARD_ICON[t.hz]} at={{ x: c.x + TW * h * 0.52, y: c.y + 2 }} size={8} />
+        </g>
+      )}
       {t.glyph && (
         <g className="mp-sign">
           <rect x={c.x - 9} y={c.y - 22} width={18} height={18} rx={3} className="mp-signbg" />
@@ -557,6 +594,8 @@ export function MapOverlay({ state, onClose }: { state: GameState; onClose: () =
           <span className="lg off">Passed by</span>
           <span className="lg red">Red hall</span>
           <span className="lg gold">Decon Bay</span>
+          <span className="lg back">Gone back</span>
+          <span className="lg wrong">Wrong Hallway</span>
         </p>
       </div>
       {sel?.info && (

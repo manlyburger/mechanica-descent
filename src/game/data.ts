@@ -511,7 +511,27 @@ export const RULES = {
   dragonRampFrom: 9, // ...and from this room on...
   dragonRamp: 0.03, // ...the chance climbs this much a room
   dragonMax: 0.4,
-  dragonCarry: true, // v1.6: unspent tokens wait in the service record for the next run (on for now; a mode may turn it off)
+  dragonCarry: true,
+  // v1.8: elite pack mechs (TENTATIVE)
+  champFromRoom: 5,
+  champChance: 0.06, // per basic pack mech, at champFromRoom
+  champPerRoom: 0.02, // more each room deeper
+  champMax: 0.3,
+  champCap: 1, // most in one pack
+  champCap2From: 13, // from this room, two
+  champScrap: 2,
+  champArmor: 1, // Plated
+  champAtk: 1, // Ace
+  champHp: 2, // Ace
+  champBlast: 2, // Volatile: to whatever of yours stands in its column when it goes
+  champPatch: 1, // Patched: mends this much after each of its turns
+  // v1.8: hall hazards (TENTATIVE)
+  hallHazardFrom: 2,
+  hallHazard: 0.2, // a normal hall's chance of carrying one
+  hallHazardRed: 0.12, // a red hall's extra chance
+  cacheScrap: 3,
+  // v1.8: going back to a missed hall (TENTATIVE)
+  returnRedExtra: 1, // a red hall gone back to adds this many basic mechs // v1.6: unspent tokens wait in the service record for the next run (on for now; a mode may turn it off)
   spinWake: 0.05, spinHoard: 0.09, spinPair: 0.31, // the rest of the spins are glints
   glintScrap: 3, glintRepair: 2, glintCash: 3,
   pairScrap: 7, pairRs: 1, pairThreat: 3, pairMadness: 2,
@@ -648,7 +668,9 @@ export type CardId =
   // v1.5: the MT set, from Mechanica Tactical's mechs and their weapons
   | "MT_CANNON" | "MT_ROCKET" | "MT_TUBE" | "MT_GRIP" | "MT_DISCHARGE" | "MT_BARREL" | "MT_DISABLER"
   | "MT_BURST" | "MT_PLUME" | "MT_RACK" | "MT_NAILS" | "MT_DISARM" | "MT_BORROWED" | "MT_CHAINSAW"
-  | "MT_COVER" | "MT_COMMIT" | "MT_BLITZ" | "MT_TRIANG" | "MT_WATCH" | "MT_MAGNET" | "MT_WING";
+  | "MT_COVER" | "MT_COMMIT" | "MT_BLITZ" | "MT_TRIANG" | "MT_WATCH" | "MT_MAGNET" | "MT_WING"
+  // v1.8: going back to a missed hall
+  | "RETRACE" | "OLDROUTE";
 
 export type Category =
   | "Attack" | "Defense" | "Utility" | "Machine Ally" | "Attachment" | "Equipment"
@@ -724,6 +746,8 @@ export const CARDS: Record<CardId, CardDef> = {
 
   BUILDER: c({ id: "BUILDER", name: "Half-Awake Builder Drone", cost: 0, scrap: 2, target: "none", cats: ["Machine Ally"], rarity: "common", deploys: "builder", text: `4 HP / 1. Every ${R.builderInterval}nd turn: repairs ${R.builderPatch} or sorts ${R.builderSort} Scrap. Leaves 1 Scrap when destroyed.` }),
   LEECH: c({ id: "LEECH", name: "Salvage Leech", cost: 0, scrap: 1, target: "enemyMech", cats: ["Attachment"], rarity: "uncommon", tech: true, text: `Attach to an enemy machine. Each turn it takes ${R.leechThreshold}+ damage: +1 Scrap (max ${R.leechMax}). 2nd pull strips 1 Armor.` }),
+  RETRACE: c({ id: "RETRACE", name: "Retrace", cost: 1, target: "none", cats: ["Utility"], rarity: "rare", exhaust: true, text: "Draw 1. Gain a Return: between rooms, go back through a hall you passed by." }),
+  OLDROUTE: c({ id: "OLDROUTE", name: "Survey of the Old Route", cost: 2, target: "none", cats: ["Utility"], rarity: "rare", exhaust: true, text: "Gain 2 Returns: between rooms, go back through halls you passed by." }),
   HALLWAY: c({ id: "HALLWAY", name: "Wrong Hallway", cost: 0, target: "none", cats: ["Encounter Modifier"], rarity: "rare", once: true, text: "After this fight the exit is wrong. Extra choices, extra danger, extra salvage." }),
   BULKHEAD: c({ id: "BULKHEAD", name: "Emergency Bulkhead", cost: 0, scrap: 2, target: "friend", cats: ["Structure"], rarity: "common", deploys: "bulkhead", text: `6 HP cover for one ally. Collapse it to prevent ${R.collapsePrevent} damage to every ally this turn.` }),
   BEACON: c({ id: "BEACON", name: "Threat Beacon", cost: 0, target: "none", cats: ["Structure", "Utility"], rarity: "uncommon", deploys: "beacon", exhaust: true, text: `+${R.beaconScrap} Scrap, +${R.beaconThreat} Threat. 5 HP decoy: enemies attack it first. One use.` }),

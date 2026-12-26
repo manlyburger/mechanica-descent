@@ -29,7 +29,7 @@ export function packText(kinds: UnitKind[]): string {
     .join(", ");
 }
 
-function note(r: MapRoom, n: MapNote) {
+function note(r: { notes?: MapNote[] }, n: MapNote) {
   const notes = (r.notes ??= []);
   if (notes.some((x) => x.k === n.k && x.t === n.t)) return;
   notes.push(n);
@@ -52,23 +52,32 @@ export function mapAfter(prev: GameState, state: GameState, action: Action, even
       level: levelFor(state.room).number,
       ...(isGuardianRoom(state.room) ? { guardian: true } : {}),
       pack: [...state.nextPack],
+      ...(state.halls ? { hz: { ...state.halls } } : {}), // v1.8
     });
   }
-  const cur = mapRoomAt(state, state.room);
-  if (!cur) return;
-  if (action.type === "pickPath" && prev.phase === "route" && state.phase !== "route") cur.took = action.risky ? "red" : "normal";
+  const room = mapRoomAt(state, state.room);
+  if (!room) return;
+  if (action.type === "pickPath" && prev.phase === "route" && state.phase !== "route") room.took = action.risky ? "red" : "normal";
+  // v1.8: while you are back in a hall you passed by, what happens is written on that hall
+  const back = state.revisit ? mapRoomAt(state, state.revisit.room)?.back : undefined;
+  const cur: { notes?: MapNote[]; fell?: boolean } = back ?? room;
   if (state.phase === "event" && state.event && (prev.phase !== "event" || prev.event?.id !== state.event.id)) {
     const t = eventTitle(state);
-    if (t) note(cur, { k: state.event.id === "nightmare" ? "nm" : "event", t });
+    const id = state.event.id;
+    if (t && id.startsWith("hw-") && !back) {
+      // v1.8: a Wrong Hallway's rooms branch off the hall
+      const wh = (room.wh ??= []);
+      if (wh.at(-1) !== t) wh.push(t);
+    } else if (t) note(cur, { k: id === "nightmare" ? "nm" : "event", t });
   }
   if (state.phase === "player" && prev.phase !== "player" && !cur.notes?.some((n) => FIGHTS.includes(n.k))) {
     const foes = [...state.units.filter((u) => u.side === "enemy" && u.hp > 0).map((u) => u.kind), ...state.queue];
     if (state.giant && !state.giant.gone) note(cur, { k: "giant", t: GIANT_NAMES[state.giant.kind] });
     else if (foes.includes("rifleman")) note(cur, { k: "riflemen", t: "The Riflemen" });
-    else if (state.lvl.guardianRoom) note(cur, { k: "guardian", t: levelFor(state.room).guardian.title });
+    else if (state.lvl.guardianRoom && !back) note(cur, { k: "guardian", t: levelFor(state.room).guardian.title });
     else if (foes.length) note(cur, { k: "fight", t: packText(foes) });
   }
-  if (state.phase === "tech" && prev.phase !== "tech" && !cur.after) cur.after = "tech";
+  if (state.phase === "tech" && prev.phase !== "tech" && !room.after) room.after = "tech";
   if (state.phase === "dead" && prev.phase !== "dead") cur.fell = true;
 }
 
@@ -85,5 +94,5 @@ export function mapFightEnd(state: GameState) {
 
 /** v1.7: the halls you passed by, with what waited behind them. For a later ability that sends you back. */
 export function unchosenHalls(state: GameState): { room: number; level: number; risky: boolean; pack: UnitKind[] }[] {
-  return (state.map ?? []).filter((r) => r.took).map((r) => ({ room: r.room, level: r.level, risky: r.took === "normal", pack: [...(r.pack ?? [])] }));
+  return (state.map ?? []).filter((r) => r.took && !r.back).map((r) => ({ room: r.room, level: r.level, risky: r.took === "normal", pack: [...(r.pack ?? [])] }));
 }

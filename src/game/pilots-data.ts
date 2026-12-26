@@ -203,6 +203,9 @@ export const ITEMS: Record<string, ItemDef> = {
   scanner: I({ id: "scanner", name: "Portable Scanner", cat: "support", side: "ally", price: 2, text: "+2 Skill on inspections. Lets you scan suspicious cargo from below." }),
   toolkit: I({ id: "toolkit", name: "Repair Toolkit", cat: "support", side: "ally", price: 2, text: "Its pilot's frame repairs 1 HP after each fight. Frame repairs cost 1 less Scrap." }),
   salvagebeacon: I({ id: "salvagebeacon", name: "Salvage Beacon", cat: "support", side: "ally", price: 2, text: "If its pilot fought, one wreck is recovered at the end with no Threat." }),
+  // v1.8: going back to a missed hall. Names are placeholders.
+  backtrace: I({ id: "backtrace", name: "Backtrace Spool", cat: "support", side: "ally", price: 3, charges: 1, text: "1 Return: between rooms, go back through a hall you passed by." }),
+  pathcore: I({ id: "pathcore", name: "Pathfinder Core", cat: "support", side: "ally", price: 6, charges: 3, text: "3 Returns: between rooms, go back through halls you passed by." }),
   escapebeacon: I({ id: "escapebeacon", name: "Emergency Escape Beacon", cat: "support", side: "ally", price: 2, text: "If its pilot's frame goes down, they eject cleanly and are always found." }),
 };
 

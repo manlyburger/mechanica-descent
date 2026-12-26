@@ -29,6 +29,8 @@ import "./ui/legacy.css";
 import "./App.css";
 import "./ui/v16.css";
 import "./ui/v17.css";
+import "./ui/v18.css";
+import { useSound } from "./ui/soundCues";
 import { MapOverlay } from "./ui/DungeonMap";
 const KEY = "mechanica-descent-v11";
 // v1.4: the service record, the run a code replaced, and the record a code replaced. This browser only.
@@ -87,6 +89,7 @@ function App() {
   const [machine, setMachine] = useState(false); // v1.6: RA-RE's machine, only while you hold a token
   const [mapOpen, setMapOpen] = useState(false); // v1.7: the dungeon map
   const [prefs, setPrefs] = usePrefs();
+  useSound(state, prefs); // v1.8
   const [record, setRecord] = useState<ServiceRecord>(() => seedFromBest(cleanRecord(readJson(RECORD_KEY) ?? blankRecord()), state.best ?? 0));
   const [aside, setAside] = useState<GameState | null>(() => loadableRun(readJson(ASIDE_KEY)));
   const [recordAside, setRecordAside] = useState<ServiceRecord | null>(() => {

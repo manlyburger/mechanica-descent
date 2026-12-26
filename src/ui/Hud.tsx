@@ -1,5 +1,6 @@
 // v1.5: the heads-up bar. One slim row of gauges instead of two rows of chips; the
 // buttons that open the crew, the codes, the rules and the settings sit top right.
+import { returnsLeft } from "../game/content18";
 import { RULES } from "../game/data";
 import { jubey, rotCards, P, type GameState } from "../game/engine";
 import { levelStrip } from "../game/levels";
@@ -108,6 +109,19 @@ export function Hud({
       {gauges && (
         <div className="gauges">
           <HullPips hp={j ? j.hp : 0} max={state.jubeyMax} block={state.phase === "player" ? state.block : 0} />
+          {/* v1.8: the rare chips come first, so a phone never scrolls them out of sight */}
+          {(state.dragon?.tokens ?? 0) > 0 && (
+            <button className="gauge dragon" onClick={onMachine} title="Dragon tokens: something hums for them" aria-label={`Dragon tokens, ${state.dragon!.tokens}. Open RA-RE's machine.`}>
+              <Icon name="dragon" size={13} />
+              <b>{state.dragon!.tokens}</b>
+            </button>
+          )}
+          {returnsLeft(state) > 0 && (
+            <button className="gauge returns" onClick={onMap} title="Returns: go back through a hall you passed by, between rooms" aria-label={`Returns, ${returnsLeft(state)}. Open the map.`}>
+              <Icon name="back" size={13} />
+              <b>{returnsLeft(state)}</b>
+            </button>
+          )}
           <Gauge icon="scrap" value={String(state.scrap)} label="Scrap" />
           <Gauge icon="threat" value={String(state.threat)} label="Threat" hot={state.threat >= RULES.threatPerDrone} zero={state.threat === 0} />
           <Gauge icon="madness" value={String(state.madness)} label="Madness" hot={state.madness >= RULES.highMadness} zero={state.madness === 0} />
@@ -115,12 +129,6 @@ export function Hud({
           <Gauge icon="contam" value={String(state.contamination)} label="Contamination" hot={rotCards(state) > 0} zero={state.contamination === 0} />
           {state.cash > 0 && <Gauge icon="cash" value={String(state.cash)} label="Cash" />}
           {state.rs > 0 && <Gauge icon="rs" value={String(state.rs)} label="RS" />}
-          {(state.dragon?.tokens ?? 0) > 0 && (
-            <button className="gauge dragon" onClick={onMachine} title="Dragon tokens: something hums for them" aria-label={`Dragon tokens, ${state.dragon!.tokens}. Open RA-RE's machine.`}>
-              <Icon name="dragon" size={13} />
-              <b>{state.dragon!.tokens}</b>
-            </button>
-          )}
         </div>
       )}
     </header>
@@ -165,6 +173,22 @@ export function Settings({ prefs, set, onClose }: { prefs: Prefs; set: (p: Parti
           <small>Pulses, slides and glows</small>
         </button>
       </div>
+      <div className="label">Sound</div>
+      <div className="seg">
+        <button className={`segb ${prefs.sound ? "on" : ""}`} onClick={() => set({ sound: !prefs.sound })}>
+          Sound {prefs.sound ? "on" : "off"}
+          <small>Hits, doors, giants, the machine</small>
+        </button>
+        <button className={`segb ${prefs.hum && prefs.sound ? "on" : ""}`} disabled={!prefs.sound} onClick={() => set({ hum: !prefs.hum })}>
+          Hum {prefs.hum ? "on" : "off"}
+          <small>A low drone under the descent</small>
+        </button>
+      </div>
+      <label className="soundrow small">
+        Volume
+        <input type="range" id="volume" min={0} max={1} step={0.05} value={prefs.volume} disabled={!prefs.sound} onChange={(e) => set({ volume: Number(e.target.value) })} aria-label="Volume" />
+        {Math.round(prefs.volume * 100)}%
+      </label>
       <p className="muted small">These live in this browser only. They change nothing in a run, a save or a run code. Build {BUILD}.</p>
     </section>
   );

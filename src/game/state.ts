@@ -139,6 +139,7 @@ export interface Unit {
   rampage?: boolean; // CASKET-13: lashes out once at the next fight start
   ambushed?: boolean;
   elite?: string; // v1.0: a level guardian's title
+  champ?: ChampKind; // v1.8: an elite pack mech, with one twist
   spotted?: number; // v0.9: a Scout Mech has spotted this unit until the end of this turn's enemy phase
   // enemy equipment and magazine
   gear?: EnemyGear[];
@@ -500,6 +501,14 @@ export interface GameState {
   dragon?: DragonState;
   /** v1.7: the dungeon map, one entry per room reached, oldest first. Absent in saves from before v1.7. */
   map?: MapRoom[];
+  /** v1.8: hazards waiting in this room's two halls, rolled when its route opens. Absent when neither has one. */
+  halls?: { normal?: HallHazard; red?: HallHazard };
+  /** v1.8: the hazard in the hall you are in. */
+  hallHazard?: HallHazard;
+  /** v1.8: visits to a missed hall, from cards. Items with charges add theirs. */
+  returns?: number;
+  /** v1.8: you are back in a hall you passed by. The room's own choice waits for you after. */
+  revisit?: { room: number; risky: boolean };
   /** Pilots alive inside wedged wrecks, waiting for someone to cut them out. */
   pinned: { pilot: string; role: UnitKind }[];
   /** Restrained enemies to deal with now that the fight is over. */
@@ -593,6 +602,7 @@ export type Action =
   | { type: "workshop"; op: WorkshopOp; frame?: string; gear?: string; fault?: string; donor?: string; slot?: number; upgrade?: string }
   | { type: "nextRoom" }
   | { type: "spin" }
+  | { type: "revisit"; room: number }
   | { type: "qa"; cmd: string; n?: number; s?: string };
 
 export type WorkshopOp = "bolt" | "unbolt" | "overhaul" | "cannibalize" | "juryrig" | "rig" | "core";
@@ -825,4 +835,15 @@ export interface MapRoom {
   after?: "tech" | "deeper" | "clean";
   /** Jubey fell in this room. */
   fell?: boolean;
+  /** v1.8: the hazards that were in each hall. */
+  hz?: { normal?: HallHazard; red?: HallHazard };
+  /** v1.8: you came back through the hall you passed by, and what happened then. */
+  back?: { notes?: MapNote[]; fell?: boolean };
+  /** v1.8: a Wrong Hallway's rooms off the hall you took, by title, in order. */
+  wh?: string[];
 }
+
+/** v1.8: an elite pack mech's twist. Names are placeholders. */
+export type ChampKind = "plated" | "ace" | "volatile" | "patched";
+/** v1.8: a hazard one hall carries. press, fog and seep are the levels' own; dark and cache are halls' only. */
+export type HallHazard = "press" | "fog" | "seep" | "dark" | "cache";

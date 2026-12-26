@@ -1,5 +1,6 @@
 // Playing cards and issuing commands to units.
 
+import { gainReturns } from "./content18";
 import { canShift, shift } from "./parts";
 import { burstCore, burstCoreReady } from "./giants";
 import { fireAsh } from "./nightmare";
@@ -340,6 +341,13 @@ export function playCard(state: GameState, cardUid: string, targetId?: string, s
       if (target!.side === "enemy" && is(target!, "piloted")) log(state, `${label(target!.kind)}: ${pick(state, LEECH_RADIO)}`);
       break;
     }
+    case "RETRACE": // v1.8
+      gainReturns(state, 1);
+      drawCards(state, 1);
+      break;
+    case "OLDROUTE": // v1.8
+      gainReturns(state, 2);
+      break;
     case "HALLWAY":
       state.hallwayArmed = true;
       state.hallwayDone = false;

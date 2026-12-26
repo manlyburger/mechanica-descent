@@ -1,0 +1,48 @@
+/* v1.8: elites, hall hazards, going back to a missed hall, the Wrong Hallway branch, sound. */
+
+/* elite pack mechs: a gold-edged tile and a small ELITE flag */
+.token.champ { border-color: color-mix(in srgb, var(--accent) 70%, transparent); box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 22%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent); }
+.champtag { position: absolute; top: 4px; left: 4px; z-index: 2; max-width: calc(100% - 8px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 3px; font: 700 calc(7px * var(--fs)) / 1.2 var(--f-label); letter-spacing: 0.03em; color: var(--accent-ink); background: var(--accent); }
+.token.champ.c-volatile .champtag { background: #ff7a3c; }
+.token.champ.c-patched .champtag { background: var(--info); }
+.token.champ.c-plated .champtag { background: var(--shield); }
+
+/* a hall's hazard, on its route button, the fight's lane heading and the map */
+.hzline { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; padding-top: 6px; border-top: 1px dashed color-mix(in srgb, var(--hazard) 35%, transparent); font-size: calc(12px * var(--fs)); line-height: 1.3; color: var(--hazard); text-transform: none; font-family: var(--f-body); font-style: normal; font-weight: 400; letter-spacing: 0; }
+.hzline .ico { flex: none; margin-top: 1px; }
+.hzline b { font-weight: 700; }
+.hzline.good { color: var(--ok); border-top-color: color-mix(in srgb, var(--ok) 35%, transparent); }
+.tag.good { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.hzchip { display: inline-flex; align-items: center; gap: 4px; }
+.mp-hzbg { fill: rgba(12, 10, 7, 0.9); stroke: var(--hazard); stroke-width: 0.8; }
+.mp-hz { color: var(--hazard); }
+.mp-hz.good { color: var(--ok); }
+.mp-hz.good .mp-hzbg { stroke: var(--ok); }
+.mp-tile.s-off .mp-hz { opacity: 0.6; }
+
+/* going back */
+.goback { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.goback .label { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; color: var(--accent); }
+.gobacks { display: grid; gap: 8px; }
+.gobacks .btn { text-align: left; }
+.gauge.returns { cursor: pointer; border-color: color-mix(in srgb, var(--accent) 60%, transparent); color: var(--accent); }
+.mp-path.s-back { stroke: rgba(226, 176, 74, 0.7); stroke-width: 4; stroke-dasharray: 6 4; }
+.mp-ghost.back { stroke: var(--accent); stroke-opacity: 0.75; stroke-width: 1.1; stroke-dasharray: 3 3; }
+.mp-tile.back .mp-body { filter: saturate(0.8); }
+
+/* the Wrong Hallway: violet rooms hanging off the floor's edge */
+.mp-tile.t-wrong .mp-floor { fill: #4a3a63; }
+.mp-tile.t-wrong .mp-wl { fill: #34284a; }
+.mp-tile.t-wrong .mp-wr { fill: #2a2040; }
+.mp-tile.t-wrong .mp-f1 { fill: #1d1630; }
+.mp-tile.t-wrong .mp-f2 { fill: #161126; }
+.mp-tile.t-wrong .mp-trim { stroke: var(--violet); }
+.mp-tile.t-wrong .mp-glow { fill: none; }
+.mp-path.s-wrong { stroke: rgba(176, 138, 216, 0.55); stroke-width: 3.5; stroke-dasharray: 3 4; }
+.dmap-legend .lg.back::before { background: transparent; box-shadow: inset 0 0 0 1px var(--accent); }
+.dmap-legend .lg.wrong::before { background: #4a3a63; }
+.dmap-card.t-wrong { border-left-color: var(--violet); }
+
+/* sound settings */
+.soundrow { display: flex; align-items: center; gap: 10px; }
+.soundrow input[type="range"] { flex: 1; accent-color: var(--accent); }
